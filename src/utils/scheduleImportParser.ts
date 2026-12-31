@@ -1,4 +1,5 @@
 import { AgeGroup, Coach, MatchFixture, Pathway, PitchSector, SessionSlot } from '../types';
+import { normalizeCoachKey } from '../store/persistence/migration';
 
 export interface ParsedScheduleRow {
   rawTeam: string;
@@ -481,10 +482,13 @@ export function parseSpreadsheetSchedule(
   const parseErrors: string[] = [];
   let detectedDate: string | undefined = undefined;
 
-  // Track all coaches including newly discovered ones
+  // Track all coaches including newly discovered ones (match ignoring case, apostrophes, hyphens, spaces)
+  const exactFuzzyKey = (name: string) =>
+    name.trim().toLowerCase().replace(/['’`-]/g, '').replace(/\s+/g, '');
+
   const coachMap = new Map<string, Coach>();
   existingCoaches.forEach((c) => {
-    coachMap.set(c.name.toLowerCase().trim(), c);
+    coachMap.set(exactFuzzyKey(c.name), c);
   });
 
   const newlyDiscoveredCoaches: Coach[] = [];
@@ -496,18 +500,24 @@ export function parseSpreadsheetSchedule(
       return null;
     }
 
-    const normalized = cleaned.toLowerCase();
+    const fuzzy = exactFuzzyKey(cleaned);
 
-    // Direct match
-    if (coachMap.has(normalized)) {
-      return coachMap.get(normalized)!;
+    // Direct match (handles curly/straight apostrophes, hyphens, casing, spaces)
+    if (coachMap.has(fuzzy)) {
+      return coachMap.get(fuzzy)!;
     }
 
-    // Prefix / abbreviation match against existing coaches (e.g. "Daisy Dillon M..." -> "Daisy Dillon Mansfield")
+    // Known spelling alias (e.g. "Emelie galvin" -> "Emilie Galvin", "Anya" -> "Anya Bowyers")
+    const aliased = coachMap.get(normalizeCoachKey(cleaned));
+    if (aliased && !/^daisy dillon/i.test(cleaned)) {
+      return aliased;
+    }
+
+    // Prefix / abbreviation match against existing coaches (e.g. "Daisy Dillon M..." -> "Daisy Dillon Malone")
     for (const [existingNorm, coach] of coachMap.entries()) {
       if (
-        (normalized.length >= 6 && existingNorm.startsWith(normalized)) ||
-        (existingNorm.length >= 6 && normalized.startsWith(existingNorm))
+        (fuzzy.length >= 6 && existingNorm.startsWith(fuzzy)) ||
+        (existingNorm.length >= 6 && fuzzy.startsWith(existingNorm))
       ) {
         return coach;
       }
@@ -521,13 +531,15 @@ export function parseSpreadsheetSchedule(
       resolvedName = 'Daisy Dillon Malone';
     } else if (/^carmen[- ]?meta/i.test(cleaned)) {
       resolvedName = 'Carmen-meta Hayes';
+    } else if (/^emelie\s+galvin$/i.test(cleaned)) {
+      resolvedName = 'Emilie Galvin';
     } else if (/^hannah fox/i.test(cleaned)) {
       resolvedName = 'Hannah Fox';
     } else if (/^anya bowyers/i.test(cleaned) || cleaned.toLowerCase() === 'anya') {
       resolvedName = 'Anya Bowyers';
     }
 
-    const resolvedNorm = resolvedName.toLowerCase();
+    const resolvedNorm = exactFuzzyKey(resolvedName);
     if (coachMap.has(resolvedNorm)) {
       return coachMap.get(resolvedNorm)!;
     }

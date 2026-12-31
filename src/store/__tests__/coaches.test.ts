@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { useAppStore } from '../index';
 import { Coach, CoachAvailability } from '../../types';
+import { COACHES } from '../../data/initialData';
+import { normalizeCoachKey, syncWithMasterRoster } from '../persistence/migration';
 
 describe('Coach Roster and Availability Domain Actions', () => {
   const coach1: Coach = {
@@ -224,6 +226,99 @@ describe('Coach Roster and Availability Domain Actions', () => {
     expect(am2.assignedCoachIds).toEqual([]);
     // Coach 2 (AFTERNOON_ONLY) assigned to afternoon slot only
     expect(pm1.assignedCoachIds).toEqual(['coach-test-2']);
+  });
+
+  it('includes all 61 unique coaches from the club directory list and resolves variants without duplicates', () => {
+    const submittedList = [
+      'Allie Heatherington',
+      'Amy Gill',
+      'Aoife Leonard',
+      'Ava Russell',
+      'Babs Richmond',
+      'Ben McInerney',
+      'Bo Hartley',
+      'Brian Delahunty',
+      'Brooke Ellis',
+      'Cai Freaney',
+      'Caoimhe Hardy',
+      'Cara Coleman',
+      'Carmen-meta Hayes',
+      'Ciara Vincent',
+      'Conor Ryan',
+      'Daisy Dillon Malone',
+      'Emelie galvin',
+      'Emma Garry',
+      'Eve odonnell',
+      'Grace Gunne',
+      'Grace MacAllister',
+      'Grace McKenna',
+      'Hannah fox',
+      'Iris fowler',
+      'Isabelle Howard',
+      'Iseult Clarke',
+      'Jay Menelaou',
+      'Jennifer Casey',
+      'Jeremy Erwin',
+      'Jessica Walsh',
+      'Joanna Lee',
+      'John Walsh',
+      'Josh Gill',
+      'Julia Dunleavy',
+      'Julianna Verrecchia',
+      'Julie Lhuillier',
+      'Katie Mullan',
+      'Leah Quinlan',
+      'Leonie McCabe',
+      'Lucy Cullen',
+      'Lucy Fox',
+      'Matt Salisbury',
+      'Meabh Russell',
+      'Megan Marshall',
+      'Meghan Moran',
+      'Moanalei Leyden',
+      'Naomi Sharpe',
+      'Natasha Nangle',
+      'Niamh O’Neill',
+      'Nicola Wildish',
+      'Richard Couse',
+      'Robin Coyle',
+      'Robyn Heatherington',
+      'Roisin Sheehy',
+      'Sarah O’Kelly',
+      'Sarah OConnor',
+      'Sophie Regan',
+      'Una Kelly',
+      "Violet O'Neill",
+      'Vivian Kelly',
+      'Vivian Kelly',
+      'Zanya Dahl',
+    ];
+
+    const masterByKey = new Map(COACHES.map((c) => [normalizeCoachKey(c.name), c]));
+    const matchedIds = new Set<string>();
+
+    for (const rawName of submittedList) {
+      const key = normalizeCoachKey(rawName);
+      const matched = masterByKey.get(key);
+      expect(matched, `Expected master COACHES to contain "${rawName}" (key: "${key}")`).toBeDefined();
+      matchedIds.add(matched!.id);
+    }
+
+    // 62 lines with "Vivian Kelly" listed twice -> 61 distinct coaches
+    expect(submittedList).toHaveLength(62);
+    expect(matchedIds.size).toBe(61);
+
+    // Ensure older persisted rosters automatically backfill the 6 new coaches without duplicating variants
+    const legacyRoster = COACHES.filter(
+      (c) => !['coach-66', 'coach-67', 'coach-68', 'coach-69', 'coach-70', 'coach-71'].includes(c.id)
+    );
+    const synced = syncWithMasterRoster(legacyRoster, COACHES);
+    for (const id of ['coach-66', 'coach-67', 'coach-68', 'coach-69', 'coach-70', 'coach-71']) {
+      expect(synced.some((c) => c.id === id)).toBe(true);
+    }
+    expect(synced.filter((c) => normalizeCoachKey(c.name) === 'viviankelly')).toHaveLength(1);
+    expect(synced.filter((c) => normalizeCoachKey(c.name) === 'sarahokelly')).toHaveLength(1);
+    expect(synced.filter((c) => normalizeCoachKey(c.name) === 'sarahoconnor')).toHaveLength(1);
   });
 });
 

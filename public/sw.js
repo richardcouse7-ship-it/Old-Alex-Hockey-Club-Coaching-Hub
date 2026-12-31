@@ -1,5 +1,5 @@
 // Old Alexandra Hockey Club Coaching Hub Service Worker
-const CACHE_NAME = 'old-alex-hub-v6';
+const CACHE_NAME = 'old-alex-hub-v7';
 const RELATIVE_STATIC_ASSETS = [
   './',
   './index.html',
@@ -64,6 +64,38 @@ self.addEventListener('fetch', (event) => {
     url.search.includes('t=') ||
     url.search.includes('import')
   ) {
+    return;
+  }
+
+  const isHtmlNavigation =
+    event.request.mode === 'navigate' ||
+    Boolean(event.request.headers.get('accept')?.includes('text/html'));
+
+  // Network-first for HTML navigation so newly deployed GitHub Pages builds load on first refresh
+  if (isHtmlNavigation) {
+    event.respondWith(
+      (async () => {
+        try {
+          const networkResponse = await fetch(event.request);
+          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(event.request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          return (
+            (await caches.match(event.request)) ||
+            (await caches.match(resolveScopeAsset('./index.html'))) ||
+            (await caches.match(resolveScopeAsset('./'))) ||
+            new Response('Offline — resource unavailable in cache.', {
+              status: 503,
+              statusText: 'Service Unavailable',
+              headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            })
+          );
+        }
+      })()
+    );
     return;
   }
 

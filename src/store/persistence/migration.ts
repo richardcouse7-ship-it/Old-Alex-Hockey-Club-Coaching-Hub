@@ -161,8 +161,12 @@ export function safeSetStorage<T>(key: string, value: T): void {
   }
 }
 
-function normalizeCoachKey(name: string): string {
-  const trimmed = name.trim().toLowerCase();
+/**
+ * Canonical comparison key for matching coach names across curly/straight apostrophes,
+ * hyphens, spacing, casing, and known club spelling aliases.
+ */
+export function normalizeCoachKey(name: string): string {
+  const trimmed = name.trim().toLowerCase().replace(/\s+/g, ' ');
   if (trimmed === 'daisy dillon mansfield' || trimmed === 'daisy dillon malone') {
     return 'daisy dillon';
   }
@@ -170,7 +174,11 @@ function normalizeCoachKey(name: string): string {
   if (trimmed === 'carmen meta' || trimmed === 'carmen-meta hayes') return 'carmen meta';
   if (trimmed === 'parent avril') return 'avril';
   if (trimmed === 'parent ronan') return 'ronan';
-  return trimmed;
+  const collapsed = trimmed.replace(/['’`-]/g, '').replace(/\s+/g, '');
+  if (collapsed === 'emeliegalvin') return 'emiliegalvin';
+  if (collapsed === 'carmenmetahayes') return 'carmen meta';
+  if (collapsed === 'daisydillonmalone' || collapsed === 'daisydillonmansfield') return 'daisy dillon';
+  return collapsed;
 }
 
 /**

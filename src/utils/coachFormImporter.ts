@@ -1,4 +1,5 @@
 import { Coach, CoachAvailability, CoachAvailabilityStatus } from '../types';
+import { normalizeCoachKey } from '../store/persistence/migration';
 
 /**
  * Parses raw TSV/CSV from Google Forms response sheet and merges with existing coach availability
@@ -36,11 +37,15 @@ export function importGoogleFormResponses(
 
     if (!coachName) continue;
 
-    const matchedCoach = coaches.find(
-      (c) =>
-        c.name.toLowerCase().includes(coachName.toLowerCase()) ||
-        coachName.toLowerCase().includes(c.name.toLowerCase())
-    );
+    const incomingKey = normalizeCoachKey(coachName);
+    const matchedCoach = coaches.find((c) => {
+      const existingKey = normalizeCoachKey(c.name);
+      return (
+        existingKey === incomingKey ||
+        existingKey.includes(incomingKey) ||
+        incomingKey.includes(existingKey)
+      );
+    });
 
     let status: CoachAvailabilityStatus = 'AVAILABLE';
     const sLower = rawStatus.toLowerCase();
