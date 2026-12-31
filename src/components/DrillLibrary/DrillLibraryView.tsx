@@ -57,7 +57,7 @@ export const DrillLibraryView: React.FC<DrillLibraryViewProps> = ({
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const searchable = `${drill.title} ${drill.skill} ${drill.subGenre || ''} ${drill.source?.organization || ''} ${drill.setup} ${drill.instructions} ${drill.coachingPoints.join(' ')} ${drill.targetAgeGroups?.join(' ') || ''}`.toLowerCase();
+        const searchable = `${drill.title} ${drill.skill} ${drill.subGenre || ''} ${drill.competencyCategory || ''} ${drill.leinsterLevel || ''} ${drill.source?.organization || ''} ${drill.setup} ${drill.instructions} ${drill.coachingPoints.join(' ')} ${drill.targetAgeGroups?.join(' ') || ''}`.toLowerCase();
         return searchable.includes(q);
       }
       return true;

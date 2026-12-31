@@ -78,6 +78,9 @@ export interface Drill {
   diagramElements?: DrillDiagramElement[];
   diagramDescription?: string;
   animationFrames?: DrillAnimationFrame[];
+  competencyCategory?: string;
+  competencyCheckpoints?: string[];
+  leinsterLevel?: 'Foundation (U8-U10)' | 'Development (U12-U14)' | 'Youth Performance (U16-Inters)';
 }
 
 export interface DrillAnimationFrame {
@@ -130,7 +133,7 @@ export interface SessionSlot {
   meetTime?: string;
   fixtureId?: string;
   transportNotes?: string;
-  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned';
+  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned' | 'fixture_projection';
   stableKey?: string;
 }
 
@@ -216,7 +219,7 @@ export interface MatchFixture {
   trainingGroup?: AgeGroup;
   rankedTeam?: string;
   round?: string;
-  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned';
+  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned' | 'fixture_projection';
   stableKey?: string;
 }
 

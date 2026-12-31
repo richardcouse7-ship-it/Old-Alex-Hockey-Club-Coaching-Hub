@@ -140,4 +140,70 @@ describe('Timetable Slots Domain Actions', () => {
     // Ensure slot data wasn't modified
     expect(useAppStore.getState().slots).toEqual(slotsBefore);
   });
+
+  it('generates off-site away slots in Sunday timetable from match fixtures without colliding ranked teams', () => {
+    useAppStore.getState().setFixtures([
+      {
+        id: 'fix-away-1',
+        date: '2026-10-18',
+        pushbackTime: '11:15',
+        ageGroupOrTeam: 'Inter A',
+        competition: 'Leinster Inter League Div 1',
+        opposition: 'YMCA Inter 1',
+        isHome: false,
+        venue: 'Wesley College (YMCA HC)',
+        leadCoachOrManager: 'TBC',
+        umpires: [],
+        status: 'Scheduled',
+        trainingGroup: 'Inters',
+        rankedTeam: 'Inter A',
+      },
+      {
+        id: 'fix-away-2',
+        date: '2026-10-18',
+        pushbackTime: '12:45',
+        ageGroupOrTeam: 'Inter B',
+        competition: 'Leinster Inter League Div 2',
+        opposition: 'YMCA Inter 1',
+        isHome: false,
+        venue: 'Wesley College (YMCA HC)',
+        leadCoachOrManager: 'TBC',
+        umpires: [],
+        status: 'Scheduled',
+        trainingGroup: 'Inters',
+        rankedTeam: 'Inter B',
+      },
+      {
+        id: 'fix-home-1',
+        date: '2026-10-18',
+        pushbackTime: '13:00',
+        ageGroupOrTeam: 'Inter C',
+        competition: 'Leinster Inter League Div 3',
+        opposition: 'Pembroke Wanderers Inter 3',
+        isHome: true,
+        venue: 'Milltown Pitch 1 (Full)',
+        leadCoachOrManager: 'Ben McInerney',
+        umpires: [],
+        status: 'Scheduled',
+        trainingGroup: 'Inters',
+        rankedTeam: 'Inter C',
+      },
+    ]);
+
+    const result = useAppStore.getState().generateAwaySlotsFromFixtures({ targetDate: '2026-10-18' });
+
+    expect(result.createdCount).toBe(2);
+    const allSlots = useAppStore.getState().slots;
+    const awaySlot = allSlots.find((s) => s.fixtureId === 'fix-away-1');
+    const awaySlot2 = allSlots.find((s) => s.fixtureId === 'fix-away-2');
+    expect(awaySlot).toBeDefined();
+    expect(awaySlot2).toBeDefined();
+    expect(awaySlot?.isAway).toBe(true);
+    expect(awaySlot?.pitchSectorId).toBe('away');
+    expect(awaySlot?.date).toBe('2026-10-18');
+    expect(awaySlot?.startTime).toBe('11:15');
+    expect(awaySlot?.meetTime).toBe('10:30');
+    expect(awaySlot?.venueName).toBe('Wesley College (YMCA HC)');
+    expect(awaySlot?.opposition).toBe('YMCA Inter 1');
+  });
 });

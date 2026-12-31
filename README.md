@@ -88,7 +88,7 @@ All development tasks are managed via standard `npm` scripts defined in `package
 
 The project maintains a fast, offline-deterministic automated test suite powered by Vitest, verifying domain state transitions, data migrations, schedule/fixture parsers, HTML export escaping, and date-scoped full-pitch conflict selectors:
 
-- **Test Suite Status**: **25 test files, 165 passing tests** (zero live network dependencies)
+- **Test Suite Status**: **26 test files, 172 passing tests** (zero live network dependencies)
 - **Test Command**: `npm test`
 - **CI Gate**: GitHub Actions (`.github/workflows/deploy.yml`) runs `npm run lint` and `npm test` before building and deploying to GitHub Pages.
 - **Coverage Areas**:

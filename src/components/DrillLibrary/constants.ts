@@ -2,6 +2,23 @@ import { AgeGroup, DrillDiagramElement } from '../../types';
 export { TECHNICAL_FOCUS_GROUPS, getFocusGroupMeta, inferDrillTaxonomy } from '../../data/drillTaxonomy';
 export type { TechnicalFocusGroupMeta } from '../../data/drillTaxonomy';
 
+export const LEINSTER_COMPETENCY_OPTIONS = [
+  'Elimination & 3D Skills',
+  'Passing & First Touch',
+  '1v1 Tackling & Channeling',
+  '2v1 & Circle Overloads',
+  'Penalty Corners & Set Pieces',
+  'Pressing & Team Structure',
+  'Goalkeeping & Deflections',
+  'Small-Sided Games & Match Play',
+] as const;
+
+export const LEINSTER_LEVEL_OPTIONS = [
+  'Foundation (U8-U10)',
+  'Development (U12-U14)',
+  'Youth Performance (U16-Inters)',
+] as const;
+
 export interface PitchStarterPreset {
   name: string;
   description: string;

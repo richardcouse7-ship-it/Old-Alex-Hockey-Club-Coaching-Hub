@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, Sparkles, PenTool, Check } from 'lucide-react';
 import { Drill, DrillDiagramElement, Pathway, TechnicalFocusGroup } from '../../../types';
 import {
+  LEINSTER_COMPETENCY_OPTIONS,
+  LEINSTER_LEVEL_OPTIONS,
   PITCH_STARTER_PRESETS,
   TECHNICAL_FOCUS_GROUPS,
   getFocusGroupMeta,
@@ -38,6 +40,9 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
   const [newSourceOrg, setNewSourceOrg] = useState('');
   const [newSourceRef, setNewSourceRef] = useState('');
   const [newSourceUrl, setNewSourceUrl] = useState('');
+  const [newCompetency, setNewCompetency] = useState('');
+  const [newLevel, setNewLevel] = useState('');
+  const [newCheckpoints, setNewCheckpoints] = useState('');
   const [customNewElements, setCustomNewElements] = useState<DrillDiagramElement[]>(
     PITCH_STARTER_PRESETS[0].elements
   );
@@ -62,6 +67,9 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
       setNewSourceOrg(drillToEdit.source?.organization || '');
       setNewSourceRef(drillToEdit.source?.referenceTitle || '');
       setNewSourceUrl(drillToEdit.source?.url || '');
+      setNewCompetency(drillToEdit.competencyCategory || '');
+      setNewLevel(drillToEdit.leinsterLevel || '');
+      setNewCheckpoints(drillToEdit.competencyCheckpoints?.join('\n') || '');
       setCustomNewElements(drillToEdit.diagramElements || PITCH_STARTER_PRESETS[0].elements);
     } else {
       setNewTitle('');
@@ -77,6 +85,9 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
       setNewSourceOrg('');
       setNewSourceRef('');
       setNewSourceUrl('');
+      setNewCompetency('');
+      setNewLevel('');
+      setNewCheckpoints('');
       setCustomNewElements(presetElements || PITCH_STARTER_PRESETS[0].elements);
     }
   }, [drillToEdit, presetElements, isOpen]);
@@ -112,6 +123,11 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
       .map((item) => item.trim())
       .filter(Boolean);
 
+    const parsedCheckpoints = newCheckpoints
+      .split('\n')
+      .map((c) => c.trim())
+      .filter(Boolean);
+
     const trimmedOrg = newSourceOrg.trim();
     const trimmedRef = newSourceRef.trim();
     const trimmedUrl = newSourceUrl.trim();
@@ -145,6 +161,9 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
           : drillToEdit.coachingPoints,
         equipment: parsedEquipment.length > 0 ? parsedEquipment : drillToEdit.equipment,
         diagramElements: customNewElements.length > 0 ? customNewElements : drillToEdit.diagramElements,
+        competencyCategory: newCompetency || undefined,
+        leinsterLevel: (newLevel as Drill['leinsterLevel']) || undefined,
+        competencyCheckpoints: parsedCheckpoints.length > 0 ? parsedCheckpoints : undefined,
       };
       onSave(updated);
     } else {
@@ -167,6 +186,9 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
           : ['Two hands on the stick', 'Head up to scan open space', 'Call for the ball early'],
         equipment: parsedEquipment.length > 0 ? parsedEquipment : ['Balls', 'Cones', 'Bibs'],
         diagramElements: customNewElements.length > 0 ? customNewElements : fallbackDiagram,
+        competencyCategory: newCompetency || undefined,
+        leinsterLevel: (newLevel as Drill['leinsterLevel']) || undefined,
+        competencyCheckpoints: parsedCheckpoints.length > 0 ? parsedCheckpoints : undefined,
       };
       onSave(created);
     }
@@ -378,6 +400,67 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
                 onChange={(e) => setNewSourceUrl(e.target.value)}
                 placeholder="https://www.hockey.ie/..."
                 className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+              />
+            </div>
+          </div>
+
+          {/* Leinster Hockey Curriculum Alignment */}
+          <div className="p-3.5 bg-neutral-950 border border-neutral-800 rounded-2xl space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-white">Leinster Syllabus Competency &amp; Mastery</span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-red-950 text-red-300 border border-red-800/80 font-mono-data font-bold">
+                Leinster Alignment
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  Competency Category
+                </label>
+                <select
+                  value={newCompetency}
+                  onChange={(e) => setNewCompetency(e.target.value)}
+                  className="w-full bg-neutral-900 border border-neutral-750 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-red-500"
+                >
+                  <option value="">None / Custom</option>
+                  {LEINSTER_COMPETENCY_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                  Leinster Age-Grade Level
+                </label>
+                <select
+                  value={newLevel}
+                  onChange={(e) => setNewLevel(e.target.value)}
+                  className="w-full bg-neutral-900 border border-neutral-750 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-red-500"
+                >
+                  <option value="">Select Level</option>
+                  {LEINSTER_LEVEL_OPTIONS.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                Age-Grade Mastery Checkpoints (one per line)
+              </label>
+              <textarea
+                rows={2}
+                value={newCheckpoints}
+                onChange={(e) => setNewCheckpoints(e.target.value)}
+                placeholder="E.g. Clean trap inside 0.5s&#10;Channels ball carrier onto reverse stick&#10;Forces 3 turnovers within 5 minutes"
+                className="w-full bg-neutral-900 border border-neutral-750 rounded-xl p-2.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
               />
             </div>
           </div>

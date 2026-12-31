@@ -7,10 +7,10 @@ import {
 } from '../drillTaxonomy';
 
 describe('Old Alex Drill Library Curriculum & Taxonomy Audit', () => {
-  it('contains 72 verified hockey drills with unique IDs', () => {
-    expect(DRILLS).toHaveLength(72);
+  it('contains 94 verified hockey drills with unique IDs', () => {
+    expect(DRILLS).toHaveLength(94);
     const ids = DRILLS.map((d) => d.id);
-    expect(new Set(ids).size).toBe(72);
+    expect(new Set(ids).size).toBe(94);
   });
 
   it('preserves all legacy drill-1 through drill-45 IDs used by Sunday templates', () => {
