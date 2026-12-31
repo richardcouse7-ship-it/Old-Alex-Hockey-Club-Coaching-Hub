@@ -1,6 +1,7 @@
 import React from 'react';
 import { Clock, AlertCircle, ChevronRight } from 'lucide-react';
 import { Coach, PitchSector, ScheduleConflict, SessionSlot } from '../../../types';
+import { computeSlotDurationMinutes, formatDurationMinutes } from '../../../utils/timeUtils';
 
 export interface TimetableTimelineViewProps {
   timeSlots: string[];
@@ -48,7 +49,11 @@ export const TimetableTimelineView: React.FC<TimetableTimelineViewProps> = ({
                 </div>
               </div>
               <span className="text-xs font-mono-data text-neutral-300 bg-neutral-900 px-2.5 py-1 rounded-md border border-neutral-800">
-                75 Min Slot
+                {(() => {
+                  const sample = slotsInBand[0];
+                  const dur = computeSlotDurationMinutes(sample);
+                  return `${formatDurationMinutes(dur)} Slot`;
+                })()}
               </span>
             </div>
 

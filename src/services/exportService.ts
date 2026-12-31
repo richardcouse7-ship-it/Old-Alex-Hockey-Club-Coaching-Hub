@@ -12,8 +12,22 @@ import {
   BlitzTournament,
   HubBackupData,
 } from '../types';
+import { formatISODateLocal } from '../utils/dateUtils';
 
 export type { HubBackupData };
+
+/**
+ * Escapes HTML special characters to neutralize stored XSS when interpolating
+ * user-controlled coaching fields into printable PDF/HTML documents and rich emails.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 export const ExportService = {
   // ==========================================
@@ -33,7 +47,7 @@ export const ExportService = {
     const coach = coaches.find((c) => c.id === coachId);
     const coachName = coach ? coach.name : 'Coach';
 
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -89,7 +103,7 @@ Enjoy your weekend! 💜💛`;
     firstAid: FirstAidIncident[],
     slots: SessionSlot[]
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -123,7 +137,7 @@ Enjoy your weekend! 💜💛`;
     dateStr: string,
     customNote?: string
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -245,7 +259,7 @@ Enjoy your weekend! 💜💛`;
     delayMins: number,
     reasonNote = 'Pitch inspection / frost clearance'
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -276,7 +290,7 @@ Enjoy your weekend! 💜💛`;
     coaches: Coach[],
     sectors: PitchSector[]
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -400,7 +414,7 @@ Enjoy your weekend! 💜💛`;
     sectors: PitchSector[],
     drills: Drill[]
   ): { subject: string; text: string; html: string } {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -449,11 +463,11 @@ Enjoy your weekend! 💜💛`;
 
       rowsHtml += `
         <tr style="border-bottom: 1px solid #e5e7eb;">
-          <td style="padding: 10px 12px; font-weight: bold; color: #111827; font-family: sans-serif; font-size: 13px;">${s.timeSlot}</td>
-          <td style="padding: 10px 12px; color: #7f1d1d; font-weight: bold; font-family: sans-serif; font-size: 13px;">${sector?.code || s.pitchSectorId}</td>
-          <td style="padding: 10px 12px; color: #111827; font-weight: 600; font-family: sans-serif; font-size: 13px;">${s.ageGroupId} <span style="font-size: 11px; color: #6b7280; font-weight: normal;">(${s.pathway})</span></td>
-          <td style="padding: 10px 12px; color: #374151; font-family: sans-serif; font-size: 13px;">${assignedCoaches}</td>
-          <td style="padding: 10px 12px; color: #4b5563; font-family: sans-serif; font-size: 12px;">${s.sessionTitle}</td>
+          <td style="padding: 10px 12px; font-weight: bold; color: #111827; font-family: sans-serif; font-size: 13px;">${escapeHtml(s.timeSlot)}</td>
+          <td style="padding: 10px 12px; color: #7f1d1d; font-weight: bold; font-family: sans-serif; font-size: 13px;">${escapeHtml(sector?.code || s.pitchSectorId)}</td>
+          <td style="padding: 10px 12px; color: #111827; font-weight: 600; font-family: sans-serif; font-size: 13px;">${escapeHtml(s.ageGroupId)} <span style="font-size: 11px; color: #6b7280; font-weight: normal;">(${escapeHtml(s.pathway)})</span></td>
+          <td style="padding: 10px 12px; color: #374151; font-family: sans-serif; font-size: 13px;">${escapeHtml(assignedCoaches)}</td>
+          <td style="padding: 10px 12px; color: #4b5563; font-family: sans-serif; font-size: 12px;">${escapeHtml(s.sessionTitle)}</td>
         </tr>
       `;
     });
@@ -463,7 +477,7 @@ Enjoy your weekend! 💜💛`;
         <div style="background: #991b1b; padding: 24px; border-radius: 12px 12px 0 0; color: #ffffff;">
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: bold; color: #fca5a5;">Old Alexandra Hockey Club · Milltown</span>
           <h1 style="margin: 6px 0 0 0; font-size: 24px; font-weight: bold; color: #ffffff;">Sunday Master Coaching Schedule</h1>
-          <p style="margin: 6px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${formattedDate} | Pitch 1 & 2 AstroTurf</p>
+          <p style="margin: 6px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${escapeHtml(formattedDate)} | Pitch 1 & 2 AstroTurf</p>
         </div>
         
         <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none;">
@@ -515,7 +529,7 @@ Enjoy your weekend! 💜💛`;
     dateStr: string,
     coaches: Coach[]
   ): { subject: string; text: string; html: string } {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -564,31 +578,31 @@ Old Alex Junior Hockey Committee`;
       <div style="font-family: Arial, Helvetica, sans-serif; max-width: 650px; margin: 0 auto; color: #1f2937; line-height: 1.6;">
         <div style="background: #991b1b; padding: 24px; border-radius: 12px 12px 0 0; color: #ffffff;">
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: bold; color: #fca5a5;">Old Alex Junior Hockey</span>
-          <h1 style="margin: 6px 0 0 0; font-size: 22px; font-weight: bold; color: #ffffff;">${slot.ageGroupId} Sunday Training</h1>
-          <p style="margin: 6px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${formattedDate} · ⏰ ${slot.timeSlot}</p>
+          <h1 style="margin: 6px 0 0 0; font-size: 22px; font-weight: bold; color: #ffffff;">${escapeHtml(slot.ageGroupId)} Sunday Training</h1>
+          <p style="margin: 6px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${escapeHtml(formattedDate)} · ⏰ ${escapeHtml(slot.timeSlot)}</p>
         </div>
 
         <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none;">
-          <p style="font-size: 14px;">Dear ${slot.ageGroupId} Parents & Players,</p>
+          <p style="font-size: 14px;">Dear ${escapeHtml(slot.ageGroupId)} Parents & Players,</p>
           <p style="font-size: 14px;">Here are your session details for this coming Sunday at Milltown:</p>
 
           <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; margin: 16px 0;">
             <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
               <tr>
                 <td style="padding: 6px 0; color: #6b7280; width: 120px;"><strong>Pitch Sector:</strong></td>
-                <td style="padding: 6px 0; color: #111827; font-weight: bold;">${sector.name} (${sector.code})</td>
+                <td style="padding: 6px 0; color: #111827; font-weight: bold;">${escapeHtml(sector.name)} (${escapeHtml(sector.code)})</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #6b7280;"><strong>Time Slot:</strong></td>
-                <td style="padding: 6px 0; color: #111827; font-weight: bold;">${slot.timeSlot}</td>
+                <td style="padding: 6px 0; color: #111827; font-weight: bold;">${escapeHtml(slot.timeSlot)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #6b7280;"><strong>Coaching Team:</strong></td>
-                <td style="padding: 6px 0; color: #111827;">${assignedCoaches}</td>
+                <td style="padding: 6px 0; color: #111827;">${escapeHtml(assignedCoaches)}</td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #6b7280;"><strong>Session Focus:</strong></td>
-                <td style="padding: 6px 0; color: #111827;">${slot.sessionTitle}</td>
+                <td style="padding: 6px 0; color: #111827;">${escapeHtml(slot.sessionTitle)}</td>
               </tr>
             </table>
           </div>
@@ -621,7 +635,7 @@ Old Alex Junior Hockey Committee`;
     dateStr: string,
     coaches: Coach[]
   ): { subject: string; text: string; html: string } {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -658,12 +672,12 @@ Old Alexandra Hockey Club`;
         <div style="background: #991b1b; padding: 22px; border-radius: 12px 12px 0 0; color: #ffffff;">
           <span style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: bold; color: #fca5a5;">Old Alex Coaching Hub</span>
           <h1 style="margin: 6px 0 0 0; font-size: 22px; font-weight: bold; color: #ffffff;">Sunday Availability Callout</h1>
-          <p style="margin: 4px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${formattedDate} · Milltown Astro</p>
+          <p style="margin: 4px 0 0 0; font-size: 14px; color: #fee2e2;">📅 ${escapeHtml(formattedDate)} · Milltown Astro</p>
         </div>
 
         <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none;">
           <p style="font-size: 14px;">Hi Team,</p>
-          <p style="font-size: 14px;">Please confirm your coaching availability for this coming Sunday (<strong>${formattedDate}</strong>):</p>
+          <p style="font-size: 14px;">Please confirm your coaching availability for this coming Sunday (<strong>${escapeHtml(formattedDate)}</strong>):</p>
 
           <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; margin: 16px 0;">
             <p style="margin: 0 0 8px 0; font-size: 13px; font-weight: bold; color: #374151;">Available Status Options:</p>
@@ -959,19 +973,33 @@ Old Alexandra Hockey Club`;
     );
   },
 
-  validateAndParseBackup(jsonString: string): HubBackupData | null {
+  validateAndParseBackup(input: unknown): HubBackupData | null {
     try {
-      const parsed = JSON.parse(jsonString);
+      const parsed =
+        typeof input === 'string'
+          ? JSON.parse(input)
+          : input && typeof input === 'object'
+          ? (input as Record<string, unknown>)
+          : null;
       if (
         parsed &&
         Array.isArray(parsed.slots) &&
         Array.isArray(parsed.drills) &&
         Array.isArray(parsed.coaches)
       ) {
+        const attendance =
+          parsed.attendance &&
+          typeof parsed.attendance === 'object' &&
+          !Array.isArray(parsed.attendance)
+            ? (parsed.attendance as HubBackupData['attendance'])
+            : undefined;
         return {
-          version: parsed.version || '1.0',
-          exportedAt: parsed.exportedAt || new Date().toISOString(),
-          director: parsed.director || 'Richard Couse',
+          version: typeof parsed.version === 'string' ? parsed.version : '1.0',
+          exportedAt:
+            typeof parsed.exportedAt === 'string'
+              ? parsed.exportedAt
+              : new Date().toISOString(),
+          director: typeof parsed.director === 'string' ? parsed.director : 'Director of Coaching',
           slots: parsed.slots || [],
           drills: parsed.drills || [],
           coaches: parsed.coaches || [],
@@ -980,8 +1008,25 @@ Old Alexandra Hockey Club`;
           firstAid: Array.isArray(parsed.firstAid) ? parsed.firstAid : [],
           fixtures: Array.isArray(parsed.fixtures) ? parsed.fixtures : [],
           players: Array.isArray(parsed.players) ? parsed.players : [],
+          attendance,
+          customSundayTemplates: Array.isArray(parsed.customSundayTemplates)
+            ? parsed.customSundayTemplates
+            : undefined,
+          checklist: Array.isArray(parsed.checklist) ? parsed.checklist : undefined,
           whatsAppGroups: Array.isArray(parsed.whatsAppGroups) ? parsed.whatsAppGroups : [],
           blitzTournaments: Array.isArray(parsed.blitzTournaments) ? parsed.blitzTournaments : [],
+          eapConfig:
+            parsed.eapConfig && typeof parsed.eapConfig === 'object'
+              ? (parsed.eapConfig as HubBackupData['eapConfig'])
+              : undefined,
+          kitInventory:
+            parsed.kitInventory && typeof parsed.kitInventory === 'object'
+              ? (parsed.kitInventory as HubBackupData['kitInventory'])
+              : undefined,
+          curriculumProgress:
+            parsed.curriculumProgress && typeof parsed.curriculumProgress === 'object' && !Array.isArray(parsed.curriculumProgress)
+              ? (parsed.curriculumProgress as HubBackupData['curriculumProgress'])
+              : undefined,
         };
       }
       return null;
@@ -1005,7 +1050,7 @@ Old Alexandra Hockey Club`;
     drills: Drill[],
     customNote?: string
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -1018,7 +1063,7 @@ Old Alexandra Hockey Club`;
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Old Alex HC — Sunday Master Briefing (${formattedDate})</title>
+  <title>Old Alex HC — Sunday Master Briefing (${escapeHtml(formattedDate)})</title>
   <style>
     @page { size: A4 portrait; margin: 12mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -1057,7 +1102,7 @@ Old Alexandra Hockey Club`;
         <h1 class="club-title">OLD ALEXANDRA HOCKEY CLUB</h1>
         <div class="club-subtitle">Junior Section · Sunday Master Coaching Briefing</div>
       </div>
-      <div class="date-badge">📅 ${formattedDate}</div>
+      <div class="date-badge">📅 ${escapeHtml(formattedDate)}</div>
     </div>
   </div>
 
@@ -1083,7 +1128,7 @@ Old Alexandra Hockey Club`;
   ${customNote && customNote.trim() ? `
   <div class="notice-box">
     <strong>📢 DIRECTOR'S WEEKLY NOTICE:</strong><br>
-    ${customNote.trim()}
+    ${escapeHtml(customNote.trim())}
   </div>
   ` : ''}
 
@@ -1104,18 +1149,19 @@ Old Alexandra Hockey Club`;
         const assigned = s.assignedCoachIds
           .map((id) => coaches.find((c) => c.id === id)?.name || id)
           .join(', ') || 'Needs Coach';
-        const badgeClass = `badge-${s.pitchSectorId.toLowerCase()}`;
+        const safeSectorSlug = s.pitchSectorId.toLowerCase().replace(/[^a-z0-9-]/g, '');
+        const badgeClass = `badge-${safeSectorSlug}`;
         const pathClass = s.pathway === 'Foundation' ? 'path-found' : s.pathway === 'Development' ? 'path-dev' : 'path-perf';
 
         return `
         <tr>
-          <td><strong>${s.timeSlot}</strong></td>
-          <td><span class="badge ${badgeClass}">${sec?.code || s.pitchSectorId.toUpperCase()}</span></td>
-          <td><strong>${s.ageGroupId}</strong><br><span class="${pathClass}" style="font-size: 7.5pt;">${s.pathway}</span></td>
-          <td>${assigned}</td>
+          <td><strong>${escapeHtml(s.timeSlot)}</strong></td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(sec?.code || s.pitchSectorId.toUpperCase())}</span></td>
+          <td><strong>${escapeHtml(s.ageGroupId)}</strong><br><span class="${pathClass}" style="font-size: 7.5pt;">${escapeHtml(s.pathway)}</span></td>
+          <td>${escapeHtml(assigned)}</td>
           <td>
-            <strong>${s.sessionTitle}</strong>
-            ${s.keyFocus ? `<br><span style="color: #4b5563; font-size: 8pt;">🎯 ${s.keyFocus}</span>` : ''}
+            <strong>${escapeHtml(s.sessionTitle)}</strong>
+            ${s.keyFocus ? `<br><span style="color: #4b5563; font-size: 8pt;">🎯 ${escapeHtml(s.keyFocus)}</span>` : ''}
           </td>
         </tr>`;
       }).join('')}
@@ -1135,10 +1181,10 @@ Old Alexandra Hockey Club`;
     <div>
       <strong style="color: #4a154b;">📍 Facility & First Aid:</strong>
       <ul style="margin: 4px 0 0 0; padding-left: 18px; color: #374151;">
-        <li>First Aid Kit located in Main Pavilion Foyer.</li>
-        <li>Ice packs stored in Clubhouse kitchen freezer.</li>
-        <li>Defibrillator (AED) mounted in Clubhouse hallway.</li>
-        <li>Director of Coaching: Richard Couse (+353 87 234 5678).</li>
+        <li>Emergency Services: 999 / 112.</li>
+        <li>First Aid Kit location — verify on-site in Main Pavilion Foyer.</li>
+        <li>Defibrillator (AED) location &amp; cabinet access — verify in Hub Emergency Safety EAP before use.</li>
+        <li>Club EAP contacts — check verified numbers in the Emergency Safety modal.</li>
       </ul>
     </div>
   </div>
@@ -1162,7 +1208,7 @@ Old Alexandra Hockey Club`;
     dateStr: string,
     customNote?: string
   ): string {
-    const formattedDate = new Date(dateStr).toLocaleDateString('en-IE', {
+    const formattedDate = formatISODateLocal(dateStr, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
@@ -1180,7 +1226,7 @@ Old Alexandra Hockey Club`;
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Old Alex HC — ${slot.ageGroupId} Coaching Card (${slot.pitchSectorId.toUpperCase()})</title>
+  <title>Old Alex HC — ${escapeHtml(slot.ageGroupId)} Coaching Card (${escapeHtml(slot.pitchSectorId.toUpperCase())})</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -1211,34 +1257,34 @@ Old Alexandra Hockey Club`;
 <body>
   <div class="header">
     <div>
-      <div class="squad-sub">Old Alex Youth · ${slot.pathway} Pathway</div>
-      <h1 class="squad-title">${slot.ageGroupId.toUpperCase()}</h1>
+      <div class="squad-sub">Old Alex Youth · ${escapeHtml(slot.pathway)} Pathway</div>
+      <h1 class="squad-title">${escapeHtml(slot.ageGroupId.toUpperCase())}</h1>
     </div>
     <div class="time-badge">
-      ${slot.timeSlot}
-      <div style="font-size: 8pt; font-weight: 600; color: #6b7280; text-transform: uppercase;">${sector.name} (${sector.code})</div>
+      ${escapeHtml(slot.timeSlot)}
+      <div style="font-size: 8pt; font-weight: 600; color: #6b7280; text-transform: uppercase;">${escapeHtml(sector.name)} (${escapeHtml(sector.code)})</div>
     </div>
   </div>
 
   <div class="meta-grid">
     <div class="meta-card">
-      <div class="meta-val">${sector.name}</div>
+      <div class="meta-val">${escapeHtml(sector.name)}</div>
       <div class="meta-lbl">Pitch Location</div>
     </div>
     <div class="meta-card">
-      <div class="meta-val">${assigned}</div>
+      <div class="meta-val">${escapeHtml(assigned)}</div>
       <div class="meta-lbl">Assigned Coaching Team</div>
     </div>
     <div class="meta-card">
-      <div class="meta-val">${formattedDate}</div>
+      <div class="meta-val">${escapeHtml(formattedDate)}</div>
       <div class="meta-lbl">Date (Milltown)</div>
     </div>
   </div>
 
   <div class="focus-card">
-    <div style="font-weight: 800; font-size: 11pt; color: #9a3412;">🎯 Session Title: ${slot.sessionTitle}</div>
-    ${slot.sessionPurpose ? `<div style="font-size: 9pt; color: #431407; margin-top: 4px;">${slot.sessionPurpose}</div>` : ''}
-    ${slot.keyFocus ? `<div style="font-size: 8.5pt; color: #7c2d12; margin-top: 4px;"><strong>Emphasis:</strong> ${slot.keyFocus}</div>` : ''}
+    <div style="font-weight: 800; font-size: 11pt; color: #9a3412;">🎯 Session Title: ${escapeHtml(slot.sessionTitle)}</div>
+    ${slot.sessionPurpose ? `<div style="font-size: 9pt; color: #431407; margin-top: 4px;">${escapeHtml(slot.sessionPurpose)}</div>` : ''}
+    ${slot.keyFocus ? `<div style="font-size: 8.5pt; color: #7c2d12; margin-top: 4px;"><strong>Emphasis:</strong> ${escapeHtml(slot.keyFocus)}</div>` : ''}
   </div>
 
   ${slot.runningOrder && slot.runningOrder.length > 0 ? `
@@ -1256,9 +1302,9 @@ Old Alexandra Hockey Club`;
       ${slot.runningOrder.map((r, i) => `
       <tr>
         <td><strong>0${i + 1}</strong></td>
-        <td><strong>${r.activity}</strong></td>
-        <td>${r.durationMins} mins</td>
-        <td style="color: #4b5563;">${r.notes || 'High engagement & tempo'}</td>
+        <td><strong>${escapeHtml(r.activity)}</strong></td>
+        <td>${escapeHtml(r.durationMins)} mins</td>
+        <td style="color: #4b5563;">${escapeHtml(r.notes || 'High engagement & tempo')}</td>
       </tr>`).join('')}
     </tbody>
   </table>
@@ -1269,12 +1315,12 @@ Old Alexandra Hockey Club`;
   ${attachedDrills.map((d) => `
   <div class="drill-box">
     <div style="display: flex; justify-content: space-between;">
-      <span class="drill-title">${d.title}</span>
-      <span style="font-size: 8.5pt; font-weight: 700; color: #4a154b;">${d.durationMinutes} mins · ${d.skill}</span>
+      <span class="drill-title">${escapeHtml(d.title)}</span>
+      <span style="font-size: 8.5pt; font-weight: 700; color: #4a154b;">${escapeHtml(d.durationMinutes)} mins · ${escapeHtml(d.skill)}</span>
     </div>
-    <div class="drill-meta">Setup: ${d.setup}</div>
+    <div class="drill-meta">Setup: ${escapeHtml(d.setup)}</div>
     <ul class="drill-points">
-      ${d.coachingPoints.slice(0, 3).map((pt) => `<li>${pt}</li>`).join('')}
+      ${d.coachingPoints.slice(0, 3).map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
     </ul>
   </div>`).join('')}
   ` : ''}
@@ -1282,13 +1328,13 @@ Old Alexandra Hockey Club`;
   <div class="section-head">Kit Shed Equipment & Gear Checklist</div>
   <div class="checklist-row">
     ${slot.equipmentChecklist.map((eq) => `
-    <span class="check-tag">✓ ${eq.item}</span>
+    <span class="check-tag">✓ ${escapeHtml(eq.item)}</span>
     `).join('')}
   </div>
 
   ${slot.coachNotes ? `
   <div style="margin-top: 10px; font-size: 8.5pt; color: #4b5563; background: #f3f4f6; border-radius: 6px; padding: 8px 12px;">
-    <strong>Director's Pitchside Note:</strong> ${slot.coachNotes}
+    <strong>Director's Pitchside Note:</strong> ${escapeHtml(slot.coachNotes)}
   </div>
   ` : ''}
 

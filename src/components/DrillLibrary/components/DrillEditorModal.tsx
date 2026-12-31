@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { X, Sparkles, PenTool, Check } from 'lucide-react';
-import { Drill, DrillDiagramElement, Pathway } from '../../../types';
-import { PITCH_STARTER_PRESETS } from '../constants';
+import { Drill, DrillDiagramElement, Pathway, TechnicalFocusGroup } from '../../../types';
+import {
+  PITCH_STARTER_PRESETS,
+  TECHNICAL_FOCUS_GROUPS,
+  getFocusGroupMeta,
+  inferDrillTaxonomy,
+} from '../constants';
 import { TacticalDiagram } from '../../TacticalBoard/TacticalDiagram';
 import { TacticalWhiteboard } from '../../TacticalBoard/TacticalWhiteboard';
 
@@ -22,12 +27,17 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
 }) => {
   const [newTitle, setNewTitle] = useState('');
   const [newPathway, setNewPathway] = useState<Pathway>('Foundation');
+  const [newFocusGroup, setNewFocusGroup] = useState<TechnicalFocusGroup>('ball-mastery');
+  const [newSubGenre, setNewSubGenre] = useState<string>(TECHNICAL_FOCUS_GROUPS[0].subGenres[0]);
   const [newSkill, setNewSkill] = useState('');
   const [newDuration, setNewDuration] = useState(15);
   const [newSetup, setNewSetup] = useState('');
   const [newInstructions, setNewInstructions] = useState('');
   const [newPoints, setNewPoints] = useState('');
   const [newEquipment, setNewEquipment] = useState('Balls, Cones, Bibs');
+  const [newSourceOrg, setNewSourceOrg] = useState('');
+  const [newSourceRef, setNewSourceRef] = useState('');
+  const [newSourceUrl, setNewSourceUrl] = useState('');
   const [customNewElements, setCustomNewElements] = useState<DrillDiagramElement[]>(
     PITCH_STARTER_PRESETS[0].elements
   );
@@ -35,29 +45,53 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
 
   useEffect(() => {
     if (drillToEdit) {
+      const resolved =
+        drillToEdit.technicalFocusGroup && drillToEdit.subGenre
+          ? { technicalFocusGroup: drillToEdit.technicalFocusGroup, subGenre: drillToEdit.subGenre }
+          : inferDrillTaxonomy(drillToEdit);
       setNewTitle(drillToEdit.title);
       setNewPathway(drillToEdit.pathway);
+      setNewFocusGroup(resolved.technicalFocusGroup);
+      setNewSubGenre(resolved.subGenre);
       setNewSkill(drillToEdit.skill);
       setNewDuration(drillToEdit.durationMinutes);
       setNewSetup(drillToEdit.setup);
       setNewInstructions(drillToEdit.instructions);
       setNewPoints(drillToEdit.coachingPoints.join('\n'));
       setNewEquipment(drillToEdit.equipment?.join(', ') || 'Balls, Cones, Bibs');
+      setNewSourceOrg(drillToEdit.source?.organization || '');
+      setNewSourceRef(drillToEdit.source?.referenceTitle || '');
+      setNewSourceUrl(drillToEdit.source?.url || '');
       setCustomNewElements(drillToEdit.diagramElements || PITCH_STARTER_PRESETS[0].elements);
     } else {
       setNewTitle('');
       setNewPathway('Foundation');
+      setNewFocusGroup('ball-mastery');
+      setNewSubGenre(TECHNICAL_FOCUS_GROUPS[0].subGenres[0]);
       setNewSkill('');
       setNewDuration(15);
       setNewSetup('');
       setNewInstructions('');
       setNewPoints('');
       setNewEquipment('Balls, Cones, Bibs');
+      setNewSourceOrg('');
+      setNewSourceRef('');
+      setNewSourceUrl('');
       setCustomNewElements(presetElements || PITCH_STARTER_PRESETS[0].elements);
     }
   }, [drillToEdit, presetElements, isOpen]);
 
   if (!isOpen) return null;
+
+  const activeGroupMeta = getFocusGroupMeta(newFocusGroup) || TECHNICAL_FOCUS_GROUPS[0];
+
+  const handleFocusGroupSelect = (groupId: TechnicalFocusGroup) => {
+    setNewFocusGroup(groupId);
+    const meta = getFocusGroupMeta(groupId);
+    if (meta && !meta.subGenres.includes(newSubGenre)) {
+      setNewSubGenre(meta.subGenres[0]);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,12 +112,31 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
       .map((item) => item.trim())
       .filter(Boolean);
 
+    const trimmedOrg = newSourceOrg.trim();
+    const trimmedRef = newSourceRef.trim();
+    const trimmedUrl = newSourceUrl.trim();
+    const builtSource =
+      trimmedOrg || trimmedRef || trimmedUrl
+        ? {
+            organization: trimmedOrg || 'Old Alex Coaching Staff',
+            referenceTitle: trimmedRef || newTitle.trim(),
+            ...(trimmedUrl ? { url: trimmedUrl } : {}),
+            verifiedDate: drillToEdit?.source?.verifiedDate || '2026-12',
+          }
+        : drillToEdit?.source || {
+            organization: 'Old Alex Coaching Staff',
+            referenceTitle: `Club Custom Drill — ${newSubGenre}`,
+          };
+
     if (drillToEdit) {
       const updated: Drill = {
         ...drillToEdit,
         title: newTitle.trim(),
         pathway: newPathway,
-        skill: newSkill.trim() || 'General Ball Skills',
+        technicalFocusGroup: newFocusGroup,
+        subGenre: newSubGenre,
+        skill: newSkill.trim() || newSubGenre,
+        source: builtSource,
         durationMinutes: newDuration,
         setup: newSetup.trim() || drillToEdit.setup,
         instructions: newInstructions.trim() || drillToEdit.instructions,
@@ -99,7 +152,10 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
         id: `drill-custom-${Date.now()}`,
         title: newTitle.trim(),
         pathway: newPathway,
-        skill: newSkill.trim() || 'General Ball Skills',
+        technicalFocusGroup: newFocusGroup,
+        subGenre: newSubGenre,
+        skill: newSkill.trim() || newSubGenre,
+        source: builtSource,
         durationMinutes: newDuration,
         minPlayers: 6,
         maxPlayers: 18,
@@ -108,7 +164,7 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
         instructions: newInstructions.trim() || 'Follow drill instructions as demonstrated.',
         coachingPoints: newPoints
           ? newPoints.split('\n').filter((p) => p.trim())
-          : ['Two hands on stick', 'Head up to scan open space', 'Call for the ball early'],
+          : ['Two hands on the stick', 'Head up to scan open space', 'Call for the ball early'],
         equipment: parsedEquipment.length > 0 ? parsedEquipment : ['Balls', 'Cones', 'Bibs'],
         diagramElements: customNewElements.length > 0 ? customNewElements : fallbackDiagram,
       };
@@ -222,6 +278,42 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                Technical Focus Group
+              </label>
+              <select
+                value={newFocusGroup}
+                onChange={(e) => handleFocusGroupSelect(e.target.value as TechnicalFocusGroup)}
+                className="w-full bg-neutral-900 border border-neutral-750 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-red-500"
+              >
+                {TECHNICAL_FOCUS_GROUPS.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                Sub-Genre
+              </label>
+              <select
+                value={newSubGenre}
+                onChange={(e) => setNewSubGenre(e.target.value)}
+                className="w-full bg-neutral-900 border border-neutral-750 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-red-500"
+              >
+                {activeGroupMeta.subGenres.map((sg) => (
+                  <option key={sg} value={sg}>
+                    {sg}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-300 mb-1">
                 Youth Pathway
               </label>
               <select
@@ -261,6 +353,33 @@ export const DrillEditorModal: React.FC<DrillEditorModalProps> = ({
               placeholder="E.g. 3D Elimination, 2v1 Overload, Penalty Corner"
               className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                Source Organization (optional)
+              </label>
+              <input
+                type="text"
+                value={newSourceOrg}
+                onChange={(e) => setNewSourceOrg(e.target.value)}
+                placeholder="E.g. Hockey Ireland, FIH Academy"
+                className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                Source Reference / URL (optional)
+              </label>
+              <input
+                type="text"
+                value={newSourceUrl}
+                onChange={(e) => setNewSourceUrl(e.target.value)}
+                placeholder="https://www.hockey.ie/..."
+                className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+              />
+            </div>
           </div>
 
           <div>

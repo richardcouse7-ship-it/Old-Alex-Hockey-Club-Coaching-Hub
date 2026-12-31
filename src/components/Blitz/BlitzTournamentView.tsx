@@ -152,22 +152,194 @@ export const BlitzTournamentView: React.FC<BlitzTournamentViewProps> = ({
     showToast?.(`Created ${newTournament.title} with ${generatedMatches.length} matches!`);
   };
 
+  const createModal = showCreateModal ? (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-black border border-neutral-800 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-red-500" />
+                  <span>Create Sunday Blitz Tournament</span>
+                </h2>
+                <p className="text-xs text-neutral-400 mt-1">
+                  Auto-generates a balanced round-robin match rota across Milltown's turf quadrants.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-1.5 text-neutral-400 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateTournamentSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
+                  Blitz Tournament Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="e.g. 2nd Class Super 7s Spring Blitz"
+                  className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
+                    Age Group
+                  </label>
+                  <select
+                    value={newAgeGroup}
+                    onChange={(e) => setNewAgeGroup(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
+                  >
+                    {[
+                      'PEN',
+                      '1st Class',
+                      '2nd Class',
+                      '3rd Class',
+                      '4th Class',
+                      '5th Class',
+                      '6th Class',
+                      '1st Years',
+                    ].map((ag) => (
+                      <option key={ag} value={ag}>
+                        {ag}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
+                    First Pushback Time
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={newStartTime}
+                    onChange={(e) => setNewStartTime(e.target.value)}
+                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
+                    Game Length (Mins)
+                  </label>
+                  <select
+                    value={newDuration}
+                    onChange={(e) => setNewDuration(Number(e.target.value))}
+                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
+                  >
+                    <option value={8}>8 mins (Rapid Blitz)</option>
+                    <option value={10}>10 mins</option>
+                    <option value={12}>12 mins (Standard)</option>
+                    <option value={15}>15 mins (Extended)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
+                    Break Between Rounds
+                  </label>
+                  <select
+                    value={newBreak}
+                    onChange={(e) => setNewBreak(Number(e.target.value))}
+                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
+                  >
+                    <option value={2}>2 mins</option>
+                    <option value={3}>3 mins (Recommended)</option>
+                    <option value={5}>5 mins</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-neutral-400 mb-1.5">
+                  Number of Teams & Rota Format
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTeamPreset(4)}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      selectedTeamPreset === 4
+                        ? 'bg-red-950/40 border-red-500 text-white'
+                        : 'bg-neutral-900 border-neutral-750 text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    <div className="font-bold text-xs">4 Teams (3 Rounds)</div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5">
+                      6 matches total across Sectors A & B.
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTeamPreset(6)}
+                    className={`p-3 rounded-xl border text-left transition-all ${
+                      selectedTeamPreset === 6
+                        ? 'bg-red-950/40 border-red-500 text-white'
+                        : 'bg-neutral-900 border-neutral-750 text-neutral-300 hover:text-white'
+                    }`}
+                  >
+                    <div className="font-bold text-xs">6 Teams (5 Rounds)</div>
+                    <div className="text-[11px] text-neutral-400 mt-0.5">
+                      15 matches across Sectors A, B, and C.
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 text-xs text-neutral-400 hover:text-white bg-neutral-900 border border-neutral-700 rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-lg shadow-red-600/30 flex items-center gap-1.5 active:scale-95 transition-all"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Generate Blitz Schedule</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+  ) : null;
+
   if (!activeTournament) {
     return (
-      <div className="p-8 text-center bg-black border border-neutral-800 rounded-2xl space-y-4">
-        <Trophy className="w-12 h-12 text-red-500 mx-auto" />
-        <h2 className="text-xl font-bold text-white">No Blitz Tournaments Found</h2>
-        <p className="text-xs text-neutral-400">
-          Create your first multi-pitch Sunday blitz round-robin schedule for Milltown turf.
-        </p>
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl"
-        >
-          Create Sunday Blitz
-        </button>
-      </div>
+      <>
+        <div className="p-8 text-center bg-black border border-neutral-800 rounded-2xl space-y-4">
+          <Trophy className="w-12 h-12 text-red-500 mx-auto" />
+          <h2 className="text-xl font-bold text-white">No Blitz Tournaments Found</h2>
+          <p className="text-xs text-neutral-400">
+            Create your first multi-pitch Sunday blitz round-robin schedule for Milltown turf.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl cursor-pointer"
+          >
+            Create Sunday Blitz
+          </button>
+        </div>
+        {createModal}
+      </>
     );
   }
 
@@ -684,174 +856,7 @@ export const BlitzTournamentView: React.FC<BlitzTournamentViewProps> = ({
       </div>
 
       {/* Create New Blitz Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-black border border-neutral-800 rounded-2xl w-full max-w-lg shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-red-500" />
-                  <span>Create Sunday Blitz Tournament</span>
-                </h2>
-                <p className="text-xs text-neutral-400 mt-1">
-                  Auto-generates a balanced round-robin match rota across Milltown's turf quadrants.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(false)}
-                className="p-1.5 text-neutral-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateTournamentSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
-                  Blitz Tournament Title
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g. 2nd Class Super 7s Spring Blitz"
-                  className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
-                    Age Group
-                  </label>
-                  <select
-                    value={newAgeGroup}
-                    onChange={(e) => setNewAgeGroup(e.target.value)}
-                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
-                  >
-                    {[
-                      'PEN',
-                      '1st Class',
-                      '2nd Class',
-                      '3rd Class',
-                      '4th Class',
-                      '5th Class',
-                      '6th Class',
-                      '1st Years',
-                    ].map((ag) => (
-                      <option key={ag} value={ag}>
-                        {ag}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
-                    First Pushback Time
-                  </label>
-                  <input
-                    type="time"
-                    required
-                    value={newStartTime}
-                    onChange={(e) => setNewStartTime(e.target.value)}
-                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
-                    Game Length (Mins)
-                  </label>
-                  <select
-                    value={newDuration}
-                    onChange={(e) => setNewDuration(Number(e.target.value))}
-                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
-                  >
-                    <option value={8}>8 mins (Rapid Blitz)</option>
-                    <option value={10}>10 mins</option>
-                    <option value={12}>12 mins (Standard)</option>
-                    <option value={15}>15 mins (Extended)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-neutral-400 mb-1">
-                    Break Between Rounds
-                  </label>
-                  <select
-                    value={newBreak}
-                    onChange={(e) => setNewBreak(Number(e.target.value))}
-                    className="w-full bg-neutral-900 border border-neutral-750 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-500 cursor-pointer font-medium"
-                  >
-                    <option value={2}>2 mins</option>
-                    <option value={3}>3 mins (Recommended)</option>
-                    <option value={5}>5 mins</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-neutral-400 mb-1.5">
-                  Number of Teams & Rota Format
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTeamPreset(4)}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      selectedTeamPreset === 4
-                        ? 'bg-red-950/40 border-red-500 text-white'
-                        : 'bg-neutral-900 border-neutral-750 text-neutral-300 hover:text-white'
-                    }`}
-                  >
-                    <div className="font-bold text-xs">4 Teams (3 Rounds)</div>
-                    <div className="text-[11px] text-neutral-400 mt-0.5">
-                      6 matches total across Sectors A & B.
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTeamPreset(6)}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      selectedTeamPreset === 6
-                        ? 'bg-red-950/40 border-red-500 text-white'
-                        : 'bg-neutral-900 border-neutral-750 text-neutral-300 hover:text-white'
-                    }`}
-                  >
-                    <div className="font-bold text-xs">6 Teams (5 Rounds)</div>
-                    <div className="text-[11px] text-neutral-400 mt-0.5">
-                      15 matches across Sectors A, B, and C.
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-neutral-800">
-                <button
-                  type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 text-xs text-neutral-400 hover:text-white bg-neutral-900 border border-neutral-700 rounded-xl transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-lg shadow-red-600/30 flex items-center gap-1.5 active:scale-95 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Generate Blitz Schedule</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {createModal}
     </div>
   );
 };

@@ -14,13 +14,13 @@ The **Old Alex Coaching Hub** is a single-page web application engineered specif
 
 ### Core Domain Principles
 1. **Club & Sunday Operations**:
-   - **Pitches & Sectors**: Pitch 1 (Full, Half A, Half B) and Pitch 2 (Sectors A, B, C, D).
+   - **Pitches & Sectors**: 5 Milltown sectors — Pitch 1 North (`p1n` / `P1N`), Pitch 1 South (`p1s` / `P1S`), Pitch 2 North (`p2n` / `P2N`), Pitch 2 South (`p2s` / `P2S`), and Pitch 3 Training Cage (`p3` / `Pitch 3`). Full-pitch Home Matches (`Pitch 1 (Full)`, `Pitch 2 (Full)`) expand across both corresponding halves for collision detection.
    - **Age Grades & Pathways**: 15 distinct squads across Foundation (U8/U10/U12), Development (U14/U16), and Senior/Junior Performance pathways.
    - **Leinster Hockey Alignment**: Match fixtures, tournaments (Blitzes), and skill development curricula align with Leinster Hockey regulations and schedules.
 2. **Pitchside Ergonomics**:
    - Must function reliably outdoors in bright sunlight, rain, and cold conditions.
-   - **Sun Mode** (`.sun-mode` in `src/index.css`) provides high-contrast UI with deep borders and stark visibility.
-   - Generous touch targets (min 44px) for gloved/cold hands on mobile devices and iPads.
+   - **Sun Mode** (`.sun-mode` in `src/index.css`) provides high-contrast UI with deep borders, native `color-scheme: light`, and preserved crisp white text on solid colored accent buttons.
+   - Generous touch targets (min 44px), WCAG pinch-to-zoom enabled, and lightweight native hash routing (`#/timetable`, `#/fixtures`, etc.) so browser refreshes and Back/Forward preserve the active view.
    - Screen Wake Lock API and audio whistle synthesizers (Web Audio API) assist live pitch management.
 3. **Away-Session Contract**:
    - **Identification**: Any session where `isAway: true` or `pitchSectorId: 'away'` (or travelling to external grounds such as Wesley, Mount Temple, High School, Drogheda, etc.) is an off-site away match.
@@ -92,8 +92,9 @@ Do **not** introduce any of the following features without explicit instruction:
 
 ## 4. Testing & Verification Baseline
 
-- **Test Suite**: Vitest is actively configured with **9 test files and 47 passing tests** covering slots, coaches, fixtures, attendance, preferences, selectors, store hydration, defensive migration, and schedule import parsing.
+- **Test Suite**: Vitest is actively configured with **25 test files and 165 passing tests** (100% deterministic and offline-safe) covering slots, coaches, fixtures, attendance, operations/PIN hardening/unified alerts, navigation/hash routing, preferences, date-scoped full-pitch selectors, store hydration, defensive migration, away-session isolation, dedupe utilities, time duration calculations, player roster CSV parsing, export XSS escaping/backup validation, Google integration/sheet sync/Drive sync status, date utilities, coaching intelligence, pitchside wave resolution, and schedule/fixture parsers.
 - **Test Command**: `npm test` (`vitest run`).
+- **CI Quality Gate**: `.github/workflows/deploy.yml` enforces `npm run lint` (`tsc --noEmit`) and `npm test` before building and deploying to GitHub Pages.
 - **Browser/CDP Regression**: Browser-level and Chrome DevTools Protocol (CDP) checks are used when verifying pitchside interactions, responsive viewports, and visual flows.
 
 ---

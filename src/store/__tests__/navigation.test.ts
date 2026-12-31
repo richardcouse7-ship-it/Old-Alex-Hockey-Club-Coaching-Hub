@@ -1,12 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { useAppStore } from '../index';
 import { STORAGE_KEYS } from '../persistence/migration';
 import { getUpcomingSunday } from '../../utils/dateUtils';
-import { createNavigationSlice } from '../slices/navigationSlice';
+import { createNavigationSlice, parseTabFromHash } from '../slices/navigationSlice';
 
 describe('Navigation Slice & Sunday Auto-Update', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('initializes selectedDate dynamically to the upcoming Sunday by default', () => {
@@ -49,5 +53,26 @@ describe('Navigation Slice & Sunday Auto-Update', () => {
     const state = useAppStore.getState();
     const dateSlots = state.slots.filter((s) => s.date === pastSunday);
     expect(Array.isArray(dateSlots)).toBe(true);
+  });
+
+  it('parses valid hash routes and updates window.location.hash on setCurrentTab', () => {
+    const mockWindow = { location: { hash: '' } };
+    vi.stubGlobal('window', mockWindow);
+
+    expect(parseTabFromHash('#/timetable')).toBe('timetable');
+    expect(parseTabFromHash('#/fixtures?season=2026')).toBe('fixtures');
+    expect(parseTabFromHash('#/not-a-real-tab')).toBeNull();
+
+    useAppStore.getState().setCurrentTab('fixtures');
+    expect(useAppStore.getState().currentTab).toBe('fixtures');
+    expect(mockWindow.location.hash).toBe('#/fixtures');
+
+    mockWindow.location.hash = '#/drills';
+    useAppStore.getState().syncTabFromHash();
+    expect(useAppStore.getState().currentTab).toBe('drills');
+
+    mockWindow.location.hash = '#/unknown-tab';
+    useAppStore.getState().syncTabFromHash();
+    expect(useAppStore.getState().currentTab).toBe('dashboard');
   });
 });

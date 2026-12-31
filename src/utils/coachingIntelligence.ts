@@ -1,4 +1,5 @@
-import { SessionSlot, AgeGroup } from '../types';
+import { SessionSlot, AgeGroup, Drill, Pathway } from '../types';
+import { isAwaySession } from './awayFixtureUtils';
 
 export interface SeasonPhase {
   phaseName: string;
@@ -212,4 +213,86 @@ export function getDebriefHealthSummary(
       groups: [],
     };
   }
+}
+
+/**
+ * Deterministically picks up to `count` recommended drill IDs for a given age group & pathway.
+ * Prefers drills targeting `ageGroup`, falling back to matching `pathway`, and mixes focus groups
+ * so each planned session has balanced technical & game-play coverage.
+ */
+export function recommendDefaultDrillIds(
+  ageGroup: AgeGroup,
+  pathway: Pathway,
+  allDrills: Drill[],
+  count = 3
+): string[] {
+  if (!allDrills || allDrills.length === 0 || count <= 0) return [];
+
+  const ageMatches = allDrills.filter(
+    (d) => Array.isArray(d.targetAgeGroups) && d.targetAgeGroups.includes(ageGroup)
+  );
+  const pathwayMatches = allDrills.filter((d) => d.pathway === pathway);
+  const pool =
+    ageMatches.length >= count
+      ? ageMatches
+      : [...ageMatches, ...pathwayMatches.filter((d) => !ageMatches.some((a) => a.id === d.id))];
+  const fallbackPool = pool.length > 0 ? pool : allDrills;
+
+  const picked: Drill[] = [];
+  const usedGroups = new Set<string>();
+
+  // Pass 1: maximize variety across technicalFocusGroup / skill
+  for (const drill of fallbackPool) {
+    if (picked.length >= count) break;
+    const key = drill.technicalFocusGroup || drill.skill;
+    if (!usedGroups.has(key)) {
+      picked.push(drill);
+      usedGroups.add(key);
+    }
+  }
+
+  // Pass 2: fill remaining slots sequentially
+  for (const drill of fallbackPool) {
+    if (picked.length >= count) break;
+    if (!picked.some((p) => p.id === drill.id)) {
+      picked.push(drill);
+    }
+  }
+
+  return picked.map((d) => d.id);
+}
+
+/**
+ * Attaches recommended curriculum drills to any non-away training session that currently
+ * has zero drills attached. Leaves matches and already-planned sessions untouched.
+ */
+export function attachDefaultDrillsIfMissing(
+  slots: SessionSlot[],
+  allDrills: Drill[],
+  count = 3
+): SessionSlot[] {
+  if (!allDrills || allDrills.length === 0) return slots;
+
+  return slots.map((slot) => {
+    if (isAwaySession(slot)) return slot;
+    const titleLower = (slot.sessionTitle || '').toLowerCase();
+    const isMatch =
+      titleLower.includes('match v') ||
+      titleLower.includes('match vs') ||
+      titleLower.includes('home match') ||
+      titleLower.includes('away match') ||
+      titleLower.includes('fixture');
+    if (isMatch) return slot;
+
+    const existing = slot.attachedDrillIds || [];
+    if (existing.length > 0) return slot;
+
+    const recommended = recommendDefaultDrillIds(slot.ageGroupId, slot.pathway, allDrills, count);
+    if (recommended.length === 0) return slot;
+
+    return {
+      ...slot,
+      attachedDrillIds: recommended,
+    };
+  });
 }

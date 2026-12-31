@@ -42,11 +42,31 @@ export interface DrillDiagramElement {
   color?: string;
 }
 
+export type TechnicalFocusGroup =
+  | 'ball-mastery'
+  | 'passing-receiving'
+  | 'attacking-finishing'
+  | 'defending-pressing'
+  | 'set-pieces'
+  | 'goalkeeping'
+  | 'small-sided-tactical'
+  | 'fun-warmups';
+
+export interface DrillSource {
+  organization: string;
+  referenceTitle: string;
+  url?: string;
+  verifiedDate?: string;
+}
+
 export interface Drill {
   id: string;
   title: string;
   pathway: Pathway;
   skill: string;
+  technicalFocusGroup?: TechnicalFocusGroup;
+  subGenre?: string;
+  source?: DrillSource;
   durationMinutes: number;
   minPlayers: number;
   maxPlayers: number;
@@ -101,6 +121,8 @@ export interface SessionSlot {
     whatWorked: string;
     whatToChangeNextSunday: string;
     priorityForNextWeek: string;
+    playersPresent?: number;
+    missingKitNotes?: string;
   };
   isAway?: boolean;
   venueName?: string;
@@ -108,6 +130,8 @@ export interface SessionSlot {
   meetTime?: string;
   fixtureId?: string;
   transportNotes?: string;
+  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned';
+  stableKey?: string;
 }
 
 export interface ScheduleConflict {
@@ -152,6 +176,7 @@ export interface PathwayRoadmapItem {
 }
 
 export type CoachAvailabilityStatus =
+  | 'UNKNOWN'
   | 'AVAILABLE'
   | 'MORNING_ONLY'
   | 'AFTERNOON_ONLY'
@@ -191,6 +216,8 @@ export interface MatchFixture {
   trainingGroup?: AgeGroup;
   rankedTeam?: string;
   round?: string;
+  source?: 'seed' | 'manual' | 'template' | 'csv_import' | 'google_sheet' | 'cloned';
+  stableKey?: string;
 }
 
 export type WhatsAppTemplateType =
@@ -265,6 +292,7 @@ export interface Player {
   medicalNotes?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
+  membershipStatus?: 'Active' | 'Trial' | 'Pending' | 'Unpaid';
   isActive: boolean;
 }
 
@@ -342,6 +370,65 @@ export interface GoogleDriveBackupFile {
   webViewLink?: string;
 }
 
+export interface EapContact {
+  id: string;
+  label: string;
+  roleBadge: string;
+  description: string;
+  phone: string;
+  isPublicEmergency?: boolean;
+  isVerified: boolean;
+  verifiedAt?: string;
+}
+
+export interface EapConfig {
+  contacts: EapContact[];
+  aedLocation: string;
+  aedAccessNotes: string;
+  aedVerified: boolean;
+  aedVerifiedAt?: string;
+}
+
+export interface MissingKitReport {
+  id: string;
+  date: string;
+  ageGroupId: AgeGroup;
+  sectorCode?: string;
+  description: string;
+  reportedBy?: string;
+  resolved: boolean;
+  createdAt?: string;
+}
+
+export interface KitInventoryState {
+  icePacks: number;
+  icePackLowThreshold: number;
+  missingKitReports: MissingKitReport[];
+}
+
+export type CurriculumPhaseKey = 'phase1' | 'phase2' | 'phase3' | 'phase4';
+export type CurriculumPhaseStatus = 'not_started' | 'in_progress' | 'signed_off';
+
+export interface CurriculumGroupProgress {
+  ageGroup: AgeGroup;
+  phases: Record<CurriculumPhaseKey, CurriculumPhaseStatus>;
+  signedOffBy?: string;
+  signedOffDate?: string;
+  evidenceNotes?: string;
+}
+
+export interface UnifiedAlert {
+  id: string;
+  source: 'conflict' | 'kit' | 'eap' | 'notification';
+  severity: 'critical' | 'warning' | 'info';
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+  actionTab?: string;
+  notificationId?: string;
+}
+
 export interface HubBackupData {
   version: string;
   exportedAt: string;
@@ -354,7 +441,12 @@ export interface HubBackupData {
   firstAid: FirstAidIncident[];
   fixtures: MatchFixture[];
   players?: Player[];
+  attendance?: Record<string, AttendanceRecord[]>;
+  customSundayTemplates?: SundayMasterTemplate[];
   whatsAppGroups?: ClubWhatsAppGroup[];
   checklist?: SundayPrepChecklist[];
   blitzTournaments?: BlitzTournament[];
+  eapConfig?: EapConfig;
+  kitInventory?: KitInventoryState;
+  curriculumProgress?: Record<string, CurriculumGroupProgress>;
 }

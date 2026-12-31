@@ -152,5 +152,78 @@ describe('Coach Roster and Availability Domain Actions', () => {
     expect(secondSync.addedCount).toBe(0);
     expect(secondSync.total).toBe(finalCoaches.length);
   });
+
+  it('autoAssignCoachesToDate never double-books coaches in overlapping slots and honors MORNING_ONLY/AFTERNOON_ONLY', () => {
+    useAppStore.getState().setSlots([
+      {
+        id: 'slot-am-1',
+        date: '2026-09-13',
+        timeSlot: '10:00–11:15',
+        startTime: '10:00',
+        endTime: '11:15',
+        pitchSectorId: 'p1n',
+        ageGroupId: '1st Class',
+        pathway: 'Foundation',
+        assignedCoachIds: [],
+        sessionTitle: 'Morning A',
+        sessionPurpose: 'Skills',
+        coachNotes: '',
+        attachedDrillIds: [],
+        equipmentChecklist: [],
+        status: 'Needs Coach',
+      },
+      {
+        id: 'slot-am-2',
+        date: '2026-09-13',
+        timeSlot: '10:30–11:45',
+        startTime: '10:30',
+        endTime: '11:45',
+        pitchSectorId: 'p1s',
+        ageGroupId: '2nd Class',
+        pathway: 'Foundation',
+        assignedCoachIds: [],
+        sessionTitle: 'Morning B (Overlaps A)',
+        sessionPurpose: 'Skills',
+        coachNotes: '',
+        attachedDrillIds: [],
+        equipmentChecklist: [],
+        status: 'Needs Coach',
+      },
+      {
+        id: 'slot-pm-1',
+        date: '2026-09-13',
+        timeSlot: '14:00–15:15',
+        startTime: '14:00',
+        endTime: '15:15',
+        pitchSectorId: 'p2n',
+        ageGroupId: 'Inters',
+        pathway: 'Youth Performance',
+        assignedCoachIds: [],
+        sessionTitle: 'Afternoon Session',
+        sessionPurpose: 'Match Prep',
+        coachNotes: '',
+        attachedDrillIds: [],
+        equipmentChecklist: [],
+        status: 'Needs Coach',
+      },
+    ]);
+
+    useAppStore.getState().updateAvailabilityStatus('coach-test-1', '2026-09-13', 'MORNING_ONLY');
+    useAppStore.getState().updateAvailabilityStatus('coach-test-2', '2026-09-13', 'AFTERNOON_ONLY');
+
+    const count = useAppStore.getState().autoAssignCoachesToDate('2026-09-13');
+    expect(count).toBe(2);
+
+    const updatedSlots = useAppStore.getState().slots;
+    const am1 = updatedSlots.find((s) => s.id === 'slot-am-1')!;
+    const am2 = updatedSlots.find((s) => s.id === 'slot-am-2')!;
+    const pm1 = updatedSlots.find((s) => s.id === 'slot-pm-1')!;
+
+    // Coach 1 (MORNING_ONLY) assigned to first morning slot only, NOT double-booked into overlapping slot-am-2
+    expect(am1.assignedCoachIds).toEqual(['coach-test-1']);
+    expect(am2.assignedCoachIds).toEqual([]);
+    // Coach 2 (AFTERNOON_ONLY) assigned to afternoon slot only
+    expect(pm1.assignedCoachIds).toEqual(['coach-test-2']);
+  });
 });
 

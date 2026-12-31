@@ -2,12 +2,11 @@ import React, { useState, useEffect } from 'react';
 import {
   ClipboardCheck,
   CheckCircle,
-  Copy,
   Check,
   Share2,
   Calendar,
   AlertTriangle,
-  Info,
+  Package,
 } from 'lucide-react';
 import { AgeGroup, SessionSlot } from '../../types';
 import { useAppStore } from '../../store';
@@ -26,43 +25,48 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
 }) => {
   const storeSelectedDate = useAppStore((s) => s.selectedDate);
   const showToast = useAppStore((s) => s.showToast);
+  const addMissingKitReport = useAppStore((s) => s.addMissingKitReport);
+  const triggerNotification = useAppStore((s) => s.triggerNotification);
 
-  const effectiveDate = propSelectedDate || storeSelectedDate || '2026-10-04';
+  const effectiveDate = propSelectedDate || storeSelectedDate;
 
   const [selectedGroup, setSelectedGroup] = useState<AgeGroup>('PEN');
-  const [playersPresent, setPlayersPresent] = useState<number>(18);
-  const [whatWorked, setWhatWorked] = useState(
-    'Triangle passing clicked once we slowed the tempo down and introduced gate scoring.'
-  );
-  const [whatToChange, setWhatToChange] = useState(
-    'Split into ability groups earlier for the 2v1 possession game.'
-  );
-  const [priorityNextWeek, setPriorityNextWeek] = useState(
-    'Receiving technique with upright reverse stick before adding pressure.'
-  );
+  const [playersPresent, setPlayersPresent] = useState<string>('');
+  const [whatWorked, setWhatWorked] = useState('');
+  const [whatToChange, setWhatToChange] = useState('');
+  const [priorityNextWeek, setPriorityNextWeek] = useState('');
+  const [missingKitNotes, setMissingKitNotes] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [copiedReminder, setCopiedReminder] = useState(false);
 
   // Debrief Health & Compliance summary for the selected Sunday
   const debriefSummary = getDebriefHealthSummary(slots, effectiveDate);
 
-  // Find slot for selected group on effectiveDate (or fallback to any matching slot for this group)
-  const currentSlot =
-    slots.find((s) => s.ageGroupId === selectedGroup && s.date === effectiveDate) ||
-    slots.find((s) => s.ageGroupId === selectedGroup);
+  // Strict selected-date lookup (NEVER fall back to another Sunday's slot)
+  const currentSlot = slots.find(
+    (s) => s.ageGroupId === selectedGroup && s.date === effectiveDate
+  );
 
-  // Populate form fields whenever the selected group changes or slot updates
+  // Populate form fields cleanly whenever the selected group or date changes
   useEffect(() => {
     if (currentSlot?.postSessionReflection) {
       setWhatWorked(currentSlot.postSessionReflection.whatWorked || '');
       setWhatToChange(currentSlot.postSessionReflection.whatToChangeNextSunday || '');
       setPriorityNextWeek(currentSlot.postSessionReflection.priorityForNextWeek || '');
+      setPlayersPresent(
+        currentSlot.postSessionReflection.playersPresent !== undefined
+          ? String(currentSlot.postSessionReflection.playersPresent)
+          : ''
+      );
+      setMissingKitNotes(currentSlot.postSessionReflection.missingKitNotes || '');
     } else {
       setWhatWorked('');
       setWhatToChange('');
       setPriorityNextWeek('');
+      setPlayersPresent('');
+      setMissingKitNotes('');
     }
-  }, [selectedGroup, currentSlot?.id]);
+  }, [selectedGroup, effectiveDate, currentSlot?.id]);
 
   const handleSelectGroup = (group: AgeGroup) => {
     setSelectedGroup(group);
@@ -71,21 +75,50 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
   const handleSaveReview = (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentSlot) {
-      showToast(`No scheduled session slot found for ${selectedGroup}.`);
+      showToast(`No session scheduled for ${selectedGroup} on ${effectiveDate}.`);
       return;
     }
+
+    const parsedCount =
+      playersPresent.trim() !== '' && !Number.isNaN(Number(playersPresent))
+        ? Number(playersPresent)
+        : undefined;
+    const trimmedKit = missingKitNotes.trim();
 
     const updated: SessionSlot = {
       ...currentSlot,
       postSessionReflection: {
-        whatWorked,
-        whatToChangeNextSunday: whatToChange,
-        priorityForNextWeek: priorityNextWeek,
+        whatWorked: whatWorked.trim(),
+        whatToChangeNextSunday: whatToChange.trim(),
+        priorityForNextWeek: priorityNextWeek.trim(),
+        ...(parsedCount !== undefined ? { playersPresent: parsedCount } : {}),
+        ...(trimmedKit ? { missingKitNotes: trimmedKit } : {}),
       },
     };
     onUpdateSlot(updated);
+
+    if (trimmedKit) {
+      addMissingKitReport({
+        date: effectiveDate,
+        ageGroupId: selectedGroup,
+        sectorCode: currentSlot.pitchSectorId.toUpperCase(),
+        description: trimmedKit,
+        reportedBy: 'Session Review',
+      });
+      triggerNotification(
+        `Missing/Damaged Kit: ${selectedGroup}`,
+        trimmedKit,
+        'urgent',
+        currentSlot.id
+      );
+    }
+
     setSavedSuccess(true);
-    showToast(`Saved debrief reflection for ${selectedGroup}!`);
+    showToast(
+      trimmedKit
+        ? `Saved debrief for ${selectedGroup} & sent kit report to Kit Shed!`
+        : `Saved debrief reflection for ${selectedGroup}!`
+    );
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
@@ -109,7 +142,12 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
   };
 
   // Past reviews logged from all slots
-  const loggedReviews = slots.filter((s) => s.postSessionReflection?.whatWorked);
+  const loggedReviews = slots.filter(
+    (s) =>
+      s.postSessionReflection &&
+      (s.postSessionReflection.whatWorked?.trim() ||
+        s.postSessionReflection.priorityForNextWeek?.trim())
+  );
 
   return (
     <div className="space-y-6">
@@ -124,17 +162,17 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
         </div>
         <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2 mt-0.5">
           <ClipboardCheck className="w-6 h-6 text-red-500" />
-          <span>Session Reviews & Post-Pitch Log</span>
+          <span>Session Reviews &amp; Post-Pitch Log</span>
         </h1>
         <p className="text-xs text-neutral-300 mt-1">
-          Reflect on what worked, what to change, and the technical priority for next Sunday — logged per group, per date.
+          Reflect on what worked, what to change, missing kit, and the technical priority for next Sunday — saved per group and date.
         </p>
       </div>
 
-      {/* Step 4: Debrief Health & Compliance Bar */}
+      {/* Debrief Health & Compliance Bar */}
       <div className="bg-black border border-neutral-800 rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <div className="flex items-center gap-2 text-xs font-mono-data text-neutral-300">
               <Calendar className="w-4 h-4 text-red-500" />
               <span className="font-bold text-white">SUNDAY {effectiveDate}</span>
@@ -180,7 +218,7 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
 
           {debriefSummary.groups.length === 0 ? (
             <p className="text-xs text-neutral-500 italic py-1">
-              No sessions scheduled on this Sunday date ({effectiveDate}). Select from dropdown below or change date in header.
+              No sessions scheduled on this Sunday date ({effectiveDate}). Change date in header or import a schedule first.
             </p>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -224,14 +262,23 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
         >
           <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
             <h2 className="text-sm font-bold uppercase tracking-wider text-neutral-200 font-mono-data">
-              Log a New Review ({selectedGroup})
+              Log Review ({selectedGroup} · {effectiveDate})
             </h2>
             {savedSuccess && (
-              <span className="text-xs font-bold text-red-400 flex items-center gap-1">
-                <CheckCircle className="w-4 h-4" /> Review Saved to Club Database
+              <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                <CheckCircle className="w-4 h-4" /> Review Saved
               </span>
             )}
           </div>
+
+          {!currentSlot && (
+            <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-800/70 text-xs text-amber-200 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>
+                No session is scheduled for <strong>{selectedGroup}</strong> on <strong>{effectiveDate}</strong>. Select a scheduled squad chip above or change the date before saving.
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -262,15 +309,16 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-neutral-300 mb-1">
-                Players Present on Turf
+                Players Present (Optional)
               </label>
               <input
                 type="number"
-                min={4}
-                max={40}
+                min={0}
+                max={60}
                 value={playersPresent}
-                onChange={(e) => setPlayersPresent(Number(e.target.value))}
-                className="w-full bg-neutral-950 border border-neutral-750 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-red-500 font-mono-data min-h-[44px]"
+                onChange={(e) => setPlayersPresent(e.target.value)}
+                placeholder="Enter headcount"
+                className="w-full bg-neutral-950 border border-neutral-750 rounded-xl p-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-red-500 font-mono-data min-h-[44px]"
               />
             </div>
           </div>
@@ -317,10 +365,25 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
             />
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-neutral-300 mb-1 flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5 text-amber-400" />
+              <span>Missing / Damaged Kit Report (Optional — sends to Kit Shed)</span>
+            </label>
+            <input
+              type="text"
+              value={missingKitNotes}
+              onChange={(e) => setMissingKitNotes(e.target.value)}
+              placeholder="E.g. 2 flat balls in P1N bag, torn yellow bib..."
+              className="w-full bg-neutral-950 border border-neutral-750 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-amber-500 placeholder-neutral-500 min-h-[44px]"
+            />
+          </div>
+
           <div className="pt-2 flex justify-end">
             <button
               type="submit"
-              className="min-h-[44px] px-6 py-2.5 text-xs font-bold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-md transition-all active:scale-95"
+              disabled={!currentSlot}
+              className="min-h-[44px] px-6 py-2.5 text-xs font-bold bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl shadow-md transition-all active:scale-95"
             >
               Save Review
             </button>
@@ -349,11 +412,18 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
                   key={slot.id}
                   className="p-4 rounded-xl bg-neutral-950 border border-neutral-800 text-xs space-y-2"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-white font-mono-data bg-neutral-900 px-2 py-0.5 rounded border border-neutral-750">
                       {slot.ageGroupId}
                     </span>
-                    <span className="text-neutral-400 font-mono-data">{slot.date}</span>
+                    <div className="flex items-center gap-2 text-neutral-400 font-mono-data">
+                      {slot.postSessionReflection?.playersPresent !== undefined && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-900 border border-neutral-800 text-neutral-300">
+                          {slot.postSessionReflection.playersPresent} players
+                        </span>
+                      )}
+                      <span>{slot.date}</span>
+                    </div>
                   </div>
 
                   {slot.postSessionReflection?.whatWorked && (
@@ -375,8 +445,15 @@ export const SessionReviewsView: React.FC<SessionReviewsViewProps> = ({
                   )}
 
                   {slot.postSessionReflection?.priorityForNextWeek && (
-                    <div className="pt-1 border-t border-neutral-800 flex items-center justify-between text-red-400 font-semibold">
+                    <div className="pt-1 border-t border-neutral-800 text-red-400 font-semibold">
                       <span>Priority: {slot.postSessionReflection.priorityForNextWeek}</span>
+                    </div>
+                  )}
+
+                  {slot.postSessionReflection?.missingKitNotes && (
+                    <div className="pt-1 border-t border-neutral-800 text-amber-300 text-[11px] flex items-center gap-1.5">
+                      <Package className="w-3 h-3 shrink-0" />
+                      <span>Kit Issue: {slot.postSessionReflection.missingKitNotes}</span>
                     </div>
                   )}
                 </div>

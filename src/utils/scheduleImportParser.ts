@@ -178,12 +178,17 @@ export function isValidCoachPersonName(name: string): boolean {
   if (/\bvs\s+/i.test(trimmed)) return false;
   if (/\bdiv\s*\d+/i.test(trimmed)) return false;
 
-  // Contains notes/venue keywords
+  // Contains age-group / class labels or match/admin/venue keywords
   if (
-    /\b(bibs|socks|email|emails|training|split|school|ave|road|college|pitch|updated|astro|terenure|terrenure|bray|loreto|glenanne|railway|pembroke|home|away|mark'?s?|temple|carri?g|beaufort|serpentine|ymca|dalkey|monkstown|park)\b/i.test(
+    /\b(pen|prep|minors?|inters?|u\d{1,2}|under\s+\d{1,2}|1st\s+class|2nd\s+class|3rd\s+class|4th\s+class|5th\s+class|6th\s+class|1st\s+years?|first\s+years?|1st\s+yr|class|year|yr|bibs|socks|email|emails|training|match|blitz|blitzes|floaters?|floats?|parent|ref|referee|umpire|tbd|tbc|tba|water|sand|split|school|ave|road|college|pitch|updated|astro|terenure|terrenure|bray|loreto|glenanne|railway|pembroke|home|away|mark'?s?|temple|carri?g|beaufort|serpentine|ymca|dalkey|monkstown|park)\b/i.test(
       trimmed
     )
   ) {
+    return false;
+  }
+
+  // Reject pure numbers or single-character tokens
+  if (/^\d+$/.test(trimmed) || /^[a-z]$/i.test(trimmed)) {
     return false;
   }
 

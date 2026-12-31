@@ -57,11 +57,26 @@ export const WhatsAppExportTab: React.FC<WhatsAppExportTabProps> = ({
   const [waTemplate, setWaTemplate] = useState<
     'full_timetable' | 'coach_briefing' | 'parent_update' | 'weather_delay' | 'coach_personal' | 'availability_call' | 'matchday_squad' | 'kitshed_safety'
   >('coach_briefing');
+  const sortedSlots = [...slots].sort((a, b) => {
+    const aSel = a.date === selectedDate ? 0 : 1;
+    const bSel = b.date === selectedDate ? 0 : 1;
+    if (aSel !== bSel) return aSel - bSel;
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.startTime || a.timeSlot || '').localeCompare(b.startTime || b.timeSlot || '');
+  });
+  const sortedFixtures = [...fixtures].sort((a, b) => {
+    const aSel = a.date === selectedDate ? 0 : 1;
+    const bSel = b.date === selectedDate ? 0 : 1;
+    if (aSel !== bSel) return aSel - bSel;
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.pushbackTime || '').localeCompare(b.pushbackTime || '');
+  });
+
   const [selectedSlotId, setSelectedSlotId] = useState<string>(
-    initialSlotId || slots[0]?.id || ''
+    initialSlotId || sortedSlots[0]?.id || ''
   );
   const [selectedCoachId, setSelectedCoachId] = useState<string>(coaches[0]?.id || '');
-  const [selectedFixtureId, setSelectedFixtureId] = useState<string>(fixtures[0]?.id || '');
+  const [selectedFixtureId, setSelectedFixtureId] = useState<string>(sortedFixtures[0]?.id || '');
   const [customWeeklyNote, setCustomWeeklyNote] = useState<string>('');
   const [waCopied, setWaCopied] = useState(false);
 
@@ -73,9 +88,9 @@ export const WhatsAppExportTab: React.FC<WhatsAppExportTabProps> = ({
   const [editGroupLinkInput, setEditGroupLinkInput] = useState('');
   const [editGroupPhoneInput, setEditGroupPhoneInput] = useState('');
 
-  const currentSlot = slots.find((s) => s.id === selectedSlotId) || slots[0];
+  const currentSlot = sortedSlots.find((s) => s.id === selectedSlotId) || sortedSlots[0];
   const currentSector = sectors.find((sec) => sec.id === currentSlot?.pitchSectorId) || sectors[0];
-  const currentFixture = fixtures.find((f) => f.id === selectedFixtureId) || fixtures[0];
+  const currentFixture = sortedFixtures.find((f) => f.id === selectedFixtureId) || sortedFixtures[0];
 
   // Resolve Target WhatsApp Group
   let targetGroup: ClubWhatsAppGroup | undefined;
@@ -118,7 +133,7 @@ export const WhatsAppExportTab: React.FC<WhatsAppExportTabProps> = ({
         waPreviewText = ExportService.generateParentCircularWhatsApp(
           currentSlot,
           currentSector,
-          selectedDate,
+          currentSlot.date || selectedDate,
           customWeeklyNote
         );
       }
@@ -264,11 +279,14 @@ export const WhatsAppExportTab: React.FC<WhatsAppExportTabProps> = ({
             onChange={(e) => setSelectedSlotId(e.target.value)}
             className="bg-black border border-neutral-700 rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-red-500"
           >
-            {slots.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.ageGroupId} ({s.timeSlot} · {s.pitchSectorId.toUpperCase()})
-              </option>
-            ))}
+            {sortedSlots.map((s) => {
+              const sec = sectors.find((p) => p.id === s.pitchSectorId);
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.date} · {s.timeSlot} · {sec?.code || s.pitchSectorId.toUpperCase()} — {s.ageGroupId}
+                </option>
+              );
+            })}
           </select>
         </div>
       )}
@@ -298,9 +316,9 @@ export const WhatsAppExportTab: React.FC<WhatsAppExportTabProps> = ({
             onChange={(e) => setSelectedFixtureId(e.target.value)}
             className="bg-black border border-neutral-700 rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-red-500"
           >
-            {fixtures.map((f) => (
+            {sortedFixtures.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.ageGroupOrTeam} vs {f.opposition} ({f.pushbackTime})
+                {f.date} · {f.pushbackTime} · {f.rankedTeam || f.ageGroupOrTeam} vs {f.opposition}
               </option>
             ))}
           </select>

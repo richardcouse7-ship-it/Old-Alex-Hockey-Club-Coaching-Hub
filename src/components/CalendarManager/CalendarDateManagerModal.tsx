@@ -18,7 +18,7 @@ import {
 import { SessionSlot } from '../../types';
 import { useAppStore } from '../../store';
 import { SEASON_SUNDAYS } from '../../data/seasonCalendar';
-import { categorizeSeasonSundays } from '../../utils/dateUtils';
+import { categorizeSeasonSundays, formatISODateLocal } from '../../utils/dateUtils';
 
 interface CalendarDateManagerModalProps {
   isOpen: boolean;
@@ -65,7 +65,7 @@ export const CalendarDateManagerModal: React.FC<CalendarDateManagerModalProps> =
 
   const currentDaySlots = allSlots.filter((s) => s.date === selectedDate);
 
-  const formattedSelectedDate = new Date(selectedDate).toLocaleDateString('en-IE', {
+  const formattedSelectedDate = formatISODateLocal(selectedDate, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',

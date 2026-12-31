@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { AppNotification } from '../types';
 import { SEASON_SUNDAYS } from '../data/seasonCalendar';
-import { categorizeSeasonSundays } from '../utils/dateUtils';
+import { categorizeSeasonSundays, formatDateToISO, parseISODateLocal } from '../utils/dateUtils';
 
 interface HeaderProps {
   onOpenMobileSidebar: () => void;
@@ -32,6 +32,7 @@ interface HeaderProps {
   onCopyWhatsApp: () => void;
   copiedWhatsApp: boolean;
   unreadNotifications: AppNotification[];
+  activeAlertsCount?: number;
   onOpenNotificationsModal: () => void;
   isOnline: boolean;
   isSimulatingOffline: boolean;
@@ -53,6 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   onCopyWhatsApp,
   copiedWhatsApp,
   unreadNotifications,
+  activeAlertsCount,
   onOpenNotificationsModal,
   isOnline,
   isSimulatingOffline,
@@ -68,12 +70,11 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
 
-  // Stepper logic for previous/next week
+  // Stepper logic for previous/next week (local calendar date math to prevent UTC drift)
   const handleStepWeek = (deltaDays: number) => {
-    const current = new Date(selectedDate);
+    const current = parseISODateLocal(selectedDate);
     current.setDate(current.getDate() + deltaDays);
-    const newDateStr = current.toISOString().split('T')[0];
-    onChangeDate(newDateStr);
+    onChangeDate(formatDateToISO(current));
   };
 
   const { upcomingSundays, pastSundays, currentWeekSundayISO } = categorizeSeasonSundays();
@@ -308,11 +309,15 @@ export const Header: React.FC<HeaderProps> = ({
             title="Pitch & Schedule Alerts"
           >
             <Bell className="w-4 h-4 text-red-500" />
-            {unreadNotifications.length > 0 && (
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-600 text-white font-mono-data text-[9px] font-bold flex items-center justify-center ring-2 ring-black">
-                {unreadNotifications.length}
-              </span>
-            )}
+            {(() => {
+              const badgeCount =
+                activeAlertsCount !== undefined ? activeAlertsCount : unreadNotifications.length;
+              return badgeCount > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white font-mono-data text-[9px] font-bold flex items-center justify-center ring-2 ring-black">
+                  {badgeCount}
+                </span>
+              ) : null;
+            })()}
           </button>
         </div>
       </div>

@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Coach, CoachAvailability, CoachAvailabilityStatus, SessionSlot } from '../../types';
+import { useAppStore } from '../../store';
 import { ExportService } from '../../services/exportService';
 import { COACHES } from '../../data/initialData';
 import { syncWithMasterRoster } from '../../store/persistence/migration';
@@ -75,13 +76,16 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
     }
   }
 
+  // Scope assigned slots strictly to the selected Sunday so metrics reconcile with Dashboard/Timetable
+  const dateSlots = slots.filter((s) => s.date === selectedDate);
+
   const coachListWithStatus: CoachAvailabilityItem[] = coaches.map((coach) => {
     const record = availabilityMap.get(coach.id);
-    const assignedSlots = slots.filter((s) => s.assignedCoachIds.includes(coach.id));
+    const assignedSlots = dateSlots.filter((s) => s.assignedCoachIds.includes(coach.id));
 
     return {
       coach,
-      status: record?.status || ('AVAILABLE' as CoachAvailabilityStatus),
+      status: record?.status || ('UNKNOWN' as CoachAvailabilityStatus),
       notes: record?.notes || '',
       source: record?.source || 'direct',
       submittedAt: record?.submittedAt,
@@ -98,21 +102,22 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
     return true;
   });
 
-  // Metrics
+  // Metrics (strictly scoped to selectedDate)
   const totalRoster = coaches.length;
   const countAvailable = coachListWithStatus.filter((c) => c.status === 'AVAILABLE').length;
+  const countUnknown = coachListWithStatus.filter((c) => c.status === 'UNKNOWN').length;
   const countSeniorMatch = coachListWithStatus.filter((c) => c.status === 'SENIOR_MATCH').length;
   const countMorningOnly = coachListWithStatus.filter((c) => c.status === 'MORNING_ONLY').length;
   const countAway = coachListWithStatus.filter((c) => c.status === 'AWAY').length;
 
-  const assignedCoachIdsSet = new Set(slots.flatMap((s) => s.assignedCoachIds));
+  const assignedCoachIdsSet = new Set(dateSlots.flatMap((s) => s.assignedCoachIds));
   const countAssigned = coachListWithStatus.filter((c) => assignedCoachIdsSet.has(c.coach.id)).length;
   const countUnassigned = coachListWithStatus.filter(
     (c) => (c.status === 'AVAILABLE' || c.status === 'MORNING_ONLY') && !assignedCoachIdsSet.has(c.coach.id)
   ).length;
 
-  // Unstaffed slots
-  const unstaffedSlots = slots.filter((s) => s.assignedCoachIds.length < 2);
+  // Unstaffed slots for selectedDate
+  const unstaffedSlots = dateSlots.filter((s) => s.assignedCoachIds.length < 2);
 
   const showNotification = (msg: string, duration = 4000) => {
     setImportSuccessMsg(msg);
@@ -147,7 +152,7 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
       coachId: coach.id,
       coachName: coach.name,
       date: selectedDate,
-      status: existing?.status || 'AVAILABLE',
+      status: existing?.status || 'UNKNOWN',
       notes,
       source: existing?.source || 'direct',
       submittedAt: new Date().toISOString().replace('T', ' ').substring(0, 16),
@@ -177,27 +182,14 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
     showNotification(`Recorded availability for ${coach.name}`);
   };
 
+  const autoAssignCoachesToDate = useAppStore((s) => s.autoAssignCoachesToDate);
+
   const handleAutoAssign = () => {
-    const freeAvailableCoaches = coachListWithStatus.filter(
-      (c) => (c.status === 'AVAILABLE' || c.status === 'MORNING_ONLY') && !assignedCoachIdsSet.has(c.coach.id)
-    );
-
-    const assignments: { slotId: string; coachId: string }[] = [];
-    let coachIdx = 0;
-
-    for (const slot of unstaffedSlots) {
-      if (coachIdx < freeAvailableCoaches.length) {
-        assignments.push({
-          slotId: slot.id,
-          coachId: freeAvailableCoaches[coachIdx].coach.id,
-        });
-        coachIdx++;
-      }
-    }
-
-    if (assignments.length > 0) {
-      onAutoAssignCoaches(assignments);
-      showNotification(`Assigned ${assignments.length} available coaches to unstaffed Sunday slots!`);
+    const assignedCount = autoAssignCoachesToDate(selectedDate);
+    if (assignedCount > 0) {
+      showNotification(`Assigned ${assignedCount} available coach${assignedCount === 1 ? '' : 'es'} to unstaffed Sunday slots!`);
+    } else {
+      showNotification('No eligible conflict-free coaches available for remaining unstaffed slots.');
     }
   };
 
@@ -536,6 +528,7 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
       <CoachMetricsBar
         totalRoster={totalRoster}
         countAvailable={countAvailable}
+        countUnknown={countUnknown}
         countAssigned={countAssigned}
         countUnassigned={countUnassigned}
         countSeniorMatch={countSeniorMatch}
@@ -582,7 +575,7 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1 bg-black p-1 rounded-xl border border-neutral-800 overflow-x-auto">
-          {(['ALL', 'AVAILABLE', 'SENIOR_MATCH', 'MORNING_ONLY', 'AWAY'] as const).map((st) => (
+          {(['ALL', 'AVAILABLE', 'UNKNOWN', 'SENIOR_MATCH', 'MORNING_ONLY', 'AWAY'] as const).map((st) => (
             <button
               key={st}
               type="button"
@@ -596,7 +589,9 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
               {st === 'ALL'
                 ? `All (${totalRoster})`
                 : st === 'AVAILABLE'
-                ? 'Available'
+                ? `Available (${countAvailable})`
+                : st === 'UNKNOWN'
+                ? `Unconfirmed (${countUnknown})`
                 : st === 'SENIOR_MATCH'
                 ? 'Senior Match'
                 : st === 'MORNING_ONLY'
@@ -702,6 +697,7 @@ export const CoachAvailabilityView: React.FC<CoachAvailabilityViewProps> = ({
               >
                 <option value="" disabled>Bulk Set Status...</option>
                 <option value="AVAILABLE">Available</option>
+                <option value="UNKNOWN">Unconfirmed</option>
                 <option value="SENIOR_MATCH">Senior Match</option>
                 <option value="MORNING_ONLY">Morning Only</option>
                 <option value="AWAY">Away</option>

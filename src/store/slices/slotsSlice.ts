@@ -2,6 +2,8 @@ import { AppSliceCreator, SlotsSlice } from '../types';
 import { persistenceAdapter } from '../persistence/LocalStoragePersistenceAdapter';
 import { SessionSlot, SundayMasterTemplate } from '../../types';
 import { normalizeAwaySlot } from '../../utils/awayFixtureUtils';
+import { buildSlotStableKey, dedupeSlots } from '../../utils/dedupeUtils';
+import { attachDefaultDrillsIfMissing } from '../../utils/coachingIntelligence';
 import { addMinutesToTime } from '../../services/storageService';
 
 export const createSlotsSlice: AppSliceCreator<SlotsSlice> = (set, get) => ({
@@ -9,15 +11,19 @@ export const createSlotsSlice: AppSliceCreator<SlotsSlice> = (set, get) => ({
   customSundayTemplates: [],
 
   addSlot: (slot: SessionSlot) => {
-    const normalized = normalizeAwaySlot(slot);
-    const nextSlots = [normalized, ...get().slots];
+    const normalized = normalizeAwaySlot({
+      ...slot,
+      source: slot.source || 'manual',
+    });
+    const nextSlots = dedupeSlots([{ ...normalized, stableKey: buildSlotStableKey(normalized) }, ...get().slots]);
     set({ slots: nextSlots });
     persistenceAdapter.saveKey('slots', nextSlots);
   },
 
   updateSlot: (slot: SessionSlot) => {
     const normalized = normalizeAwaySlot(slot);
-    const nextSlots = get().slots.map((s) => (s.id === slot.id ? normalized : s));
+    const stamped = { ...normalized, stableKey: buildSlotStableKey(normalized) };
+    const nextSlots = get().slots.map((s) => (s.id === slot.id ? stamped : s));
     set({ slots: nextSlots });
     persistenceAdapter.saveKey('slots', nextSlots);
   },
@@ -71,26 +77,32 @@ export const createSlotsSlice: AppSliceCreator<SlotsSlice> = (set, get) => ({
       const newStart = addMinutesToTime(times[0] || '10:00', deltaMinutes);
       const newEnd = addMinutesToTime(times[1] || '11:15', deltaMinutes);
 
-      return normalizeAwaySlot({
+      const shifted = normalizeAwaySlot({
         ...slot,
         startTime: newStart,
         endTime: newEnd,
         timeSlot: `${newStart}–${newEnd}`,
       });
+      return { ...shifted, stableKey: buildSlotStableKey(shifted) };
     });
     set({ slots: nextSlots });
     persistenceAdapter.saveKey('slots', nextSlots);
   },
 
   duplicateSchedule: (sourceDate: string, targetDate: string) => {
-    const sourceSlots = get().slots.filter((s) => s.date === sourceDate);
+    const sourceSlots = dedupeSlots(get().slots.filter((s) => s.date === sourceDate));
     const otherDateSlots = get().slots.filter((s) => s.date !== targetDate);
-    const duplicated: SessionSlot[] = sourceSlots.map((s, idx) => ({
-      ...s,
-      id: `slot-copy-${Date.now()}-${idx}`,
-      date: targetDate,
-    }));
-    const nextSlots = [...otherDateSlots, ...duplicated];
+    const duplicated: SessionSlot[] = sourceSlots.map((s, idx) => {
+      const cloned: SessionSlot = {
+        ...s,
+        id: `slot-copy-${Date.now()}-${idx}`,
+        date: targetDate,
+        source: 'cloned',
+        postSessionReflection: undefined,
+      };
+      return { ...cloned, stableKey: buildSlotStableKey(cloned) };
+    });
+    const nextSlots = dedupeSlots([...otherDateSlots, ...duplicated]);
     set({ slots: nextSlots });
     persistenceAdapter.saveKey('slots', nextSlots);
   },
@@ -102,15 +114,27 @@ export const createSlotsSlice: AppSliceCreator<SlotsSlice> = (set, get) => ({
   },
 
   applyMasterTemplate: (newSlots: SessionSlot[]) => {
-    const normalized = newSlots.map(normalizeAwaySlot);
+    const normalized = newSlots.map((slot) =>
+      normalizeAwaySlot({
+        ...slot,
+        source: slot.source || 'template',
+      })
+    );
+    const withDrills = attachDefaultDrillsIfMissing(normalized, get().drills);
+    const deduped = dedupeSlots(withDrills);
+    set({ slots: deduped });
+    persistenceAdapter.saveKey('slots', deduped);
+  },
+
+  setSlots: (slots: SessionSlot[]) => {
+    const normalized = dedupeSlots(slots.map(normalizeAwaySlot));
     set({ slots: normalized });
     persistenceAdapter.saveKey('slots', normalized);
   },
 
-  setSlots: (slots: SessionSlot[]) => {
-    const normalized = slots.map(normalizeAwaySlot);
-    set({ slots: normalized });
-    persistenceAdapter.saveKey('slots', normalized);
+  setCustomSundayTemplates: (customSundayTemplates: SundayMasterTemplate[]) => {
+    set({ customSundayTemplates });
+    persistenceAdapter.saveKey('customSundayTemplates', customSundayTemplates);
   },
 
   saveCustomTemplate: (template: SundayMasterTemplate) => {

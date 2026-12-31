@@ -13,6 +13,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { Coach, Drill, PitchSector, SessionSlot } from '../../types';
+import { computeSlotDurationMinutes } from '../../utils/timeUtils';
 import { TimerMode, MatchPeriod, DrillSegment } from './types';
 import { useWhistleAudio } from './hooks/useWhistleAudio';
 import { usePitchsideTimer } from './hooks/usePitchsideTimer';
@@ -58,15 +59,18 @@ export const PitchSideCompanionModal: React.FC<PitchSideCompanionModalProps> = (
   // Match Half State
   const [matchPeriod, setMatchPeriod] = useState<MatchPeriod>('1st Half');
 
-  // Build segments from attached drills or standard structure
+  // Build segments scaled to match the slot's exact duration (60m / 75m / 90m)
   const buildSegments = (currentSlot: SessionSlot | null): DrillSegment[] => {
+    const targetDuration = computeSlotDurationMinutes(currentSlot, 75);
     const slotDrillIds = currentSlot ? currentSlot.drillIds || currentSlot.attachedDrillIds || [] : [];
+    let base: DrillSegment[];
+
     if (currentSlot && slotDrillIds.length > 0) {
       const attached = slotDrillIds
         .map((id: string) => allDrills.find((d) => d.id === id))
         .filter(Boolean) as Drill[];
 
-      return [
+      base = [
         {
           id: 'seg-warmup',
           name: 'Dynamic Warmup & Agility Ladders',
@@ -100,50 +104,77 @@ export const PitchSideCompanionModal: React.FC<PitchSideCompanionModalProps> = (
           completed: false,
         },
       ];
+    } else {
+      base = [
+        {
+          id: 'seg-1',
+          name: 'Dynamic Warm-Up & Ladder Footwork',
+          durationMinutes: 8,
+          category: 'warmup',
+          notes: 'Raise heart rate, mobilize hips and wrists',
+          completed: false,
+        },
+        {
+          id: 'seg-2',
+          name: 'Stick Skills & Elimination (1v1)',
+          durationMinutes: 10,
+          category: 'technical',
+          notes: 'Soft hands, head up scanning, 3D lift',
+          completed: false,
+        },
+        {
+          id: 'seg-3',
+          name: '2v1 Overload & Passing Channel',
+          durationMinutes: 12,
+          category: 'tactical',
+          notes: 'Commit defender before releasing the ball',
+          completed: false,
+        },
+        {
+          id: 'seg-4',
+          name: 'Small Sided Match Play',
+          durationMinutes: 20,
+          category: 'game',
+          notes: 'Full pitch width, quick transitions',
+          completed: false,
+        },
+        {
+          id: 'seg-5',
+          name: 'Debrief & Equipment Collection',
+          durationMinutes: 5,
+          category: 'debrief',
+          notes: 'Ball count check into sector bag',
+          completed: false,
+        },
+      ];
     }
 
-    return [
-      {
-        id: 'seg-1',
-        name: 'Dynamic Warm-Up & Ladder Footwork',
-        durationMinutes: 8,
-        category: 'warmup',
-        notes: 'Raise heart rate, mobilize hips and wrists',
-        completed: false,
-      },
-      {
-        id: 'seg-2',
-        name: 'Stick Skills & Elimination (1v1)',
-        durationMinutes: 10,
-        category: 'technical',
-        notes: 'Soft hands, head up scanning, 3D lift',
-        completed: false,
-      },
-      {
-        id: 'seg-3',
-        name: '2v1 Overload & Passing Channel',
-        durationMinutes: 12,
-        category: 'tactical',
-        notes: 'Commit defender before releasing the ball',
-        completed: false,
-      },
-      {
-        id: 'seg-4',
-        name: 'Small Sided Match Play',
-        durationMinutes: 20,
-        category: 'game',
-        notes: 'Full pitch width, quick transitions',
-        completed: false,
-      },
-      {
-        id: 'seg-5',
-        name: 'Debrief & Equipment Collection',
-        durationMinutes: 5,
-        category: 'debrief',
-        notes: 'Ball count check into sector bag',
-        completed: false,
-      },
-    ];
+    const baseSum = base.reduce((acc, s) => acc + s.durationMinutes, 0);
+    if (baseSum !== targetDuration && base.length > 0) {
+      const gameIdx = base.findIndex((s) => s.category === 'game');
+      const adjustIdx = gameIdx >= 0 ? gameIdx : Math.max(0, base.length - 1);
+      const diff = targetDuration - baseSum;
+      const adjustedGame = base[adjustIdx].durationMinutes + diff;
+      if (adjustedGame >= 5) {
+        base[adjustIdx] = { ...base[adjustIdx], durationMinutes: adjustedGame };
+      } else {
+        // Proportionally scale when session is shorter than default drill sum
+        const ratio = targetDuration / Math.max(1, baseSum);
+        const scaled = base.map((seg) => ({
+          ...seg,
+          durationMinutes: Math.max(3, Math.round(seg.durationMinutes * ratio)),
+        }));
+        const scaledSum = scaled.reduce((acc, s) => acc + s.durationMinutes, 0);
+        const lastDiff = targetDuration - scaledSum;
+        scaled[adjustIdx] = {
+          ...scaled[adjustIdx],
+          durationMinutes: Math.max(3, scaled[adjustIdx].durationMinutes + lastDiff),
+        };
+        return scaled;
+      }
+    }
+
+    return base;
   };
 
   const [segments, setSegments] = useState<DrillSegment[]>(() => buildSegments(slot));
@@ -199,15 +230,14 @@ export const PitchSideCompanionModal: React.FC<PitchSideCompanionModalProps> = (
   const containerRef = useRef<HTMLDivElement>(null);
   const wakeLockRef = useRef<any>(null);
 
-  // Sync segments when slot changes
+  // Always reset segments & active timer when switching slots
   useEffect(() => {
-    if (!isRunning) {
-      const newSegments = buildSegments(slot);
-      setSegments(newSegments);
-      setActiveSegmentIndex(0);
-      if (timerMode === 'session') {
-        setSecondsRemaining((newSegments[0]?.durationMinutes || 10) * 60);
-      }
+    const newSegments = buildSegments(slot);
+    setIsRunning(false);
+    setSegments(newSegments);
+    setActiveSegmentIndex(0);
+    if (timerMode === 'session') {
+      setSecondsRemaining((newSegments[0]?.durationMinutes || 10) * 60);
     }
   }, [slot?.id]);
 

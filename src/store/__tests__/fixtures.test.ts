@@ -171,5 +171,50 @@ describe('Match Fixtures Domain Actions', () => {
       expect(merged).toBeDefined();
       expect(merged?.notes).toBe('Updated via Leinster import');
     });
+
+    it('never merges distinct ranked teams (Inter A vs Inter B) facing the same opposition on the same date', () => {
+      useAppStore.getState().setFixtures([]);
+
+      const dualRankedImport: MatchFixture[] = [
+        {
+          id: 'fix-inter-a',
+          date: '2026-10-18',
+          pushbackTime: '11:00',
+          ageGroupOrTeam: 'Inter A',
+          rankedTeam: 'Inter A',
+          trainingGroup: 'Inters',
+          competition: 'Leinster Inter League Div 1',
+          opposition: 'YMCA',
+          isHome: true,
+          venue: 'Milltown Pitch 1 (Full)',
+          leadCoachOrManager: 'Coach A',
+          umpires: [],
+          status: 'Scheduled',
+        },
+        {
+          id: 'fix-inter-b',
+          date: '2026-10-18',
+          pushbackTime: '12:30',
+          ageGroupOrTeam: 'Inter B',
+          rankedTeam: 'Inter B',
+          trainingGroup: 'Inters',
+          competition: 'Leinster Inter League Div 2',
+          opposition: 'YMCA',
+          isHome: false,
+          venue: 'Wesley College',
+          leadCoachOrManager: 'Coach B',
+          umpires: [],
+          status: 'Scheduled',
+        },
+      ];
+
+      const result = useAppStore.getState().importLeinsterSeasonFixtures(dualRankedImport, 'merge');
+      expect(result.importedCount).toBe(2);
+      expect(result.updatedCount).toBe(0);
+      expect(result.totalCount).toBe(2);
+
+      const stored = useAppStore.getState().fixtures;
+      expect(stored.map((f) => f.rankedTeam).sort()).toEqual(['Inter A', 'Inter B']);
+    });
   });
 });

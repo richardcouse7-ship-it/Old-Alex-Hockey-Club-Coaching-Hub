@@ -45,15 +45,23 @@ export const EmailExportTab: React.FC<EmailExportTabProps> = ({
   const [emailTemplate, setEmailTemplate] = useState<
     'master_sunday' | 'parent_circular' | 'availability_call'
   >('master_sunday');
+  const sortedSlots = [...slots].sort((a, b) => {
+    const aSel = a.date === selectedDate ? 0 : 1;
+    const bSel = b.date === selectedDate ? 0 : 1;
+    if (aSel !== bSel) return aSel - bSel;
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.startTime || a.timeSlot || '').localeCompare(b.startTime || b.timeSlot || '');
+  });
+
   const [selectedSlotId, setSelectedSlotId] = useState<string>(
-    initialSlotId || slots[0]?.id || ''
+    initialSlotId || sortedSlots[0]?.id || ''
   );
   const [emailCopiedHtml, setEmailCopiedHtml] = useState(false);
   const [emailCopiedText, setEmailCopiedText] = useState(false);
-  const [emailRecipient] = useState<string>(AUTHORIZED_DIRECTOR_EMAIL);
+  const [emailRecipient] = useState<string>(() => GoogleIntegrationService.getDirectorEmail());
   const [isSendingGmail, setIsSendingGmail] = useState(false);
 
-  const currentSlot = slots.find((s) => s.id === selectedSlotId) || slots[0];
+  const currentSlot = sortedSlots.find((s) => s.id === selectedSlotId) || sortedSlots[0];
   const currentSector = sectors.find((sec) => sec.id === currentSlot?.pitchSectorId) || sectors[0];
 
   // ============================================
@@ -66,7 +74,7 @@ export const EmailExportTab: React.FC<EmailExportTabProps> = ({
         emailData = ExportService.generateAgeGroupParentEmail(
           currentSlot,
           currentSector,
-          selectedDate,
+          currentSlot.date || selectedDate,
           coaches
         );
       }
@@ -110,7 +118,7 @@ export const EmailExportTab: React.FC<EmailExportTabProps> = ({
 
   const handleOpenDirectGmail = () => {
     GoogleIntegrationService.openDirectGmail({
-      to: emailRecipient || AUTHORIZED_DIRECTOR_EMAIL,
+      to: emailRecipient || GoogleIntegrationService.getDirectorEmail() || undefined,
       subject: emailData.subject,
       body: emailData.text,
     });
@@ -129,7 +137,7 @@ export const EmailExportTab: React.FC<EmailExportTabProps> = ({
     setIsSendingGmail(true);
     try {
       await GoogleIntegrationService.sendViaGmailApi({
-        to: emailRecipient || AUTHORIZED_DIRECTOR_EMAIL,
+        to: emailRecipient || GoogleIntegrationService.getDirectorEmail() || auth.userEmail || '',
         subject: emailData.subject,
         bodyText: emailData.text,
         bodyHtml: emailData.html,
@@ -182,11 +190,14 @@ export const EmailExportTab: React.FC<EmailExportTabProps> = ({
             onChange={(e) => setSelectedSlotId(e.target.value)}
             className="bg-black border border-neutral-700 rounded-lg px-3 py-1.5 text-white focus:outline-none focus:border-red-500"
           >
-            {slots.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.ageGroupId} ({s.timeSlot} · {s.pitchSectorId.toUpperCase()})
-              </option>
-            ))}
+            {sortedSlots.map((s) => {
+              const sec = sectors.find((p) => p.id === s.pitchSectorId);
+              return (
+                <option key={s.id} value={s.id}>
+                  {s.date} · {s.timeSlot} · {sec?.code || s.pitchSectorId.toUpperCase()} — {s.ageGroupId}
+                </option>
+              );
+            })}
           </select>
         </div>
       )}

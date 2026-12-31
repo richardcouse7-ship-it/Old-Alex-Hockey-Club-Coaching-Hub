@@ -1,57 +1,6 @@
 import { AgeGroup, DrillDiagramElement } from '../../types';
-
-export interface LeinsterSkillFilter {
-  id: string;
-  label: string;
-  badge: string;
-  keywords: string[];
-}
-
-export const LEINSTER_CURRICULUM_SKILLS: LeinsterSkillFilter[] = [
-  { id: 'ALL', label: 'All Curriculum Skills', badge: 'All', keywords: [] },
-  {
-    id: 'elimination',
-    label: 'Elimination & 3D Skills',
-    badge: '3D Skills',
-    keywords: ['elimination', '3d', 'v-drag', 'lift', 'jink', 'carrying', 'dribbling', 'carry'],
-  },
-  {
-    id: 'passing',
-    label: 'Passing & First Touch',
-    badge: 'Passing',
-    keywords: ['passing', 'pass', 'give-and-go', 'receiving', 'first touch', 'push', 'wall pass'],
-  },
-  {
-    id: 'tackling',
-    label: '1v1 Tackling & Channeling',
-    badge: '1v1 Defense',
-    keywords: ['tackle', 'channeling', 'jab', 'defending', 'containment', 'defense', 'sideline'],
-  },
-  {
-    id: 'overloads',
-    label: '2v1 & Circle Overloads',
-    badge: '2v1 Waves',
-    keywords: ['2v1', 'overload', '3v2', 'circle entry', 'penetration', 'circle'],
-  },
-  {
-    id: 'set_pieces',
-    label: 'Penalty Corners & Set Pieces',
-    badge: 'PC Tactics',
-    keywords: ['penalty corner', 'pc', 'routine', 'injection', 'set piece', 'trapping'],
-  },
-  {
-    id: 'goalkeeping',
-    label: 'Goalkeeping & Deflections',
-    badge: 'GK & Finishing',
-    keywords: ['goalkeeping', 'gk', 'deflection', 'rebound', 'shot-stopping', 'circle shooting', 'shooting'],
-  },
-  {
-    id: 'gameplay',
-    label: 'Small-Sided Games & Blitz',
-    badge: 'Match Play',
-    keywords: ['game', 'blitz', 'match', 'tournament', 'super 7s', 'small-sided', 'conditioned'],
-  },
-];
+export { TECHNICAL_FOCUS_GROUPS, getFocusGroupMeta, inferDrillTaxonomy } from '../../data/drillTaxonomy';
+export type { TechnicalFocusGroupMeta } from '../../data/drillTaxonomy';
 
 export interface PitchStarterPreset {
   name: string;

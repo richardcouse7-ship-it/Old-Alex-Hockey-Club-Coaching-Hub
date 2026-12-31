@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Plus, Clock, MapPin } from 'lucide-react';
 import { AgeGroup, Pathway, PitchSector, SessionSlot } from '../../types';
+import { useAppStore } from '../../store';
+import { recommendDefaultDrillIds } from '../../utils/coachingIntelligence';
 
 interface AddSlotModalProps {
   isOpen: boolean;
@@ -21,6 +23,7 @@ export const AddSlotModal: React.FC<AddSlotModalProps> = ({
   initialTimeSlot,
   initialPitchSectorId,
 }) => {
+  const drills = useAppStore((s) => s.drills);
   const [timeSlot, setTimeSlot] = useState(initialTimeSlot || '14:30–15:45');
   const [pitchSectorId, setPitchSectorId] = useState(
     initialPitchSectorId || sectors[0]?.id || 'p1n'
@@ -61,7 +64,9 @@ export const AddSlotModal: React.FC<AddSlotModalProps> = ({
       sessionTitle,
       sessionPurpose,
       coachNotes,
-      attachedDrillIds: ['drill-6'],
+      attachedDrillIds: isAway
+        ? []
+        : recommendDefaultDrillIds(ageGroupId, pathway, drills, 3),
       equipmentChecklist: isAway
         ? [
             { item: 'Travelling Squad Match Ball Bag (18 balls)', checked: true },

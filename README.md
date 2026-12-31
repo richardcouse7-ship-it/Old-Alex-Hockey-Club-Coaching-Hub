@@ -10,12 +10,13 @@ The hub is purpose-built around Sunday coaching operations and the workflow of t
 
 The application provides a comprehensive suite of pitchside management and tactical planning tools:
 
-- **Sunday Timetable**: Spatial pitch grid (Pitch 1 and Pitch 2 sectors) and chronological timeline views, unallocated slot tracking, weather delay schedule shifts, and dedicated away match isolation (away sessions do not collide with Milltown pitches or distort local pitch utilisation).
+- **Sunday Timetable**: Spatial pitch grid across all 5 Milltown sectors (`P1N`, `P1S`, `P2N`, `P2S`, `Pitch 3`) and chronological timeline views, stacked collision visibility, unallocated slot tracking, weather delay schedule shifts, and dedicated away match isolation (away sessions do not collide with Milltown pitches or distort local pitch utilisation).
+- **Pitchside Navigation & Resilience**: Lightweight native hash routing (`#/timetable`, `#/fixtures`, etc.) preserving the active view across browser refreshes, mobile bottom navigation bar ($\ge 48\text{px}$ touch targets), high-contrast Sun Mode, and subpath-compatible offline PWA caching.
 - **Attendance & Safety**: Pitchside squad roll calls (Present, Absent, Injured, Late), mandatory safety compliance checks (mouthguard and shinguard verification), and instant emergency contact lookups.
 - **Weekly Planning**: Multi-day weekly training schedules, cross-pitch allocations, and prebuilt Sunday master templates aligned with age-grade pathways.
 - **Fixtures & Matchday Operations**: Leinster League, Cup, and friendly match tracking, pitch conflict detection, score recorder, and away match logistics with pushback meet times.
 - **Drill Library**: Categorized drill repository aligned to the Leinster development curriculum, tactical whiteboard sketcher, and interactive animated drill diagrams.
-- **Coach Roster & Availability**: 31-coach roster management, weekly availability tracking, and 1-click smart auto-allocation into uncovered pitch slots.
+- **Coach Roster & Availability**: Coaching roster management, weekly availability tracking (unknown replies explicitly marked `Unconfirmed`), and 1-click smart auto-allocation into uncovered pitch slots.
 - **Kit & First Aid**: Sector gear allocations, kit shed inventory tracking (balls, bibs, cones, goalie gear), first aid incident logging, and supply restocking checklists.
 - **Session Reviews & Debriefs**: Pitchside post-session feedback, developmental notes per age grade, and session archive for ongoing player progression tracking.
 - **Blitz Tournament Management**: Multi-team tournament generator, automatic round-robin fixture scheduling, live match score updates, and real-time standings calculations.
@@ -85,20 +86,19 @@ All development tasks are managed via standard `npm` scripts defined in `package
 
 ## Testing & Verification
 
-The project maintains an automated test suite powered by Vitest, verifying domain state transitions, data migrations, schedule parsers, and conflict-detection selectors:
+The project maintains a fast, offline-deterministic automated test suite powered by Vitest, verifying domain state transitions, data migrations, schedule/fixture parsers, HTML export escaping, and date-scoped full-pitch conflict selectors:
 
-- **Test Suite Status**: **9 test files, 47 passing tests**
+- **Test Suite Status**: **25 test files, 165 passing tests** (zero live network dependencies)
 - **Test Command**: `npm test`
+- **CI Gate**: GitHub Actions (`.github/workflows/deploy.yml`) runs `npm run lint` and `npm test` before building and deploying to GitHub Pages.
 - **Coverage Areas**:
-  - `src/store/__tests__/slots.test.ts`: Pitch session slot CRUD and allocation logic
-  - `src/store/__tests__/coaches.test.ts`: Coach roster updates and availability toggles
-  - `src/store/__tests__/fixtures.test.ts`: Matchday fixture scheduling and venue handling
-  - `src/store/__tests__/attendance.test.ts`: Roll call recording and safety checks
-  - `src/store/__tests__/preferences.test.ts`: User preferences, sun mode, and UI configuration
-  - `src/store/__tests__/selectors.test.ts`: Pitch conflict detection and utilization calculation
-  - `src/store/__tests__/persistence.test.ts`: Persistence adapter contracts and storage reads/writes
-  - `src/store/__tests__/store.test.ts`: Store hydration and defensive fallback on corrupt payloads
-  - `src/utils/__tests__/scheduleImportParser.test.ts`: Schedule import parsing and validation
+  - `src/store/__tests__/`: `slots`, `coaches`, `fixtures`, `attendance`, `operations` (PIN hardening, kit inventory, curriculum progress, unified alerts), `navigation` (hash routing), `preferences`, `selectors` (date-scoped overlap + full-pitch match clashes), `persistence`, and `store` hydration
+  - `src/services/__tests__/`: `exportService` (XSS escaping & backup validation), `googleIntegrationService`, `googleDriveSyncManager`, and `googleSheetSyncService` (mocked CSV sync)
+  - `src/utils/__tests__/`: `awayFixtureUtils`, `coachingIntelligence`, `dateUtils`, `dedupeUtils`, `leinsterFixturesParser`, `pitchsideWaveResolver`, `playerRosterParser`, `scheduleImportParser`, and `timeUtils`
+
+## Configuration & Privacy
+
+Personal Director details and Google Sheets fixture links are **never hardcoded** in committed source code. They are configured interactively in the UI (persisted locally in `localStorage`) with optional build-time defaults via `VITE_*` environment variables documented in `.env.example`.
 
 ---
 

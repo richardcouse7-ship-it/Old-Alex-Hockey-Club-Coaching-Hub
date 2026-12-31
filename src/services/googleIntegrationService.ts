@@ -1,12 +1,16 @@
 /**
  * Old Alexandra Hockey Club Coaching Hub
  * Google Integration Service (Gmail & Google Drive)
- * Specially tailored for Richard Couse (richardcouse7@gmail.com)
+ * Configured via localStorage settings with optional build-time VITE_* env defaults.
  */
 
 import { GoogleAuthStatus, GoogleDriveBackupFile } from '../types';
+import { STORAGE_KEYS as PERSISTENCE_KEYS } from '../store/persistence/migration';
 
-export const AUTHORIZED_DIRECTOR_EMAIL = 'richardcouse7@gmail.com';
+export const AUTHORIZED_DIRECTOR_EMAIL: string =
+  ((import.meta.env?.VITE_DIRECTOR_EMAIL as string | undefined) || '').trim();
+export const DIRECTOR_DISPLAY_NAME: string =
+  ((import.meta.env?.VITE_DIRECTOR_NAME as string | undefined) || 'Director of Coaching').trim();
 export const DRIVE_FOLDER_NAME = 'Old Alex Coaching Hub';
 
 const STORAGE_KEYS = {
@@ -75,6 +79,29 @@ export const GoogleIntegrationService = {
   // 1. CONFIGURATION & AUTHENTICATION STATE
   // =========================================================================
 
+  getDirectorEmail(): string {
+    try {
+      const stored = localStorage.getItem(PERSISTENCE_KEYS.DIRECTOR_EMAIL);
+      if (stored && stored.trim()) return stored.trim();
+    } catch {
+      // ignore
+    }
+    return AUTHORIZED_DIRECTOR_EMAIL;
+  },
+
+  setDirectorEmail(email: string): void {
+    const trimmed = email.trim();
+    try {
+      if (!trimmed) {
+        localStorage.removeItem(PERSISTENCE_KEYS.DIRECTOR_EMAIL);
+      } else {
+        localStorage.setItem(PERSISTENCE_KEYS.DIRECTOR_EMAIL, trimmed);
+      }
+    } catch {
+      // ignore
+    }
+  },
+
   getClientId(): string {
     return localStorage.getItem(STORAGE_KEYS.CLIENT_ID) || '';
   },
@@ -97,13 +124,14 @@ export const GoogleIntegrationService = {
     }
 
     const isSignedIn = Boolean(token && !isExpired);
+    const configuredEmail = this.getDirectorEmail();
 
     return {
       isSignedIn,
       accessToken: isSignedIn ? token : null,
       expiresAt: isSignedIn ? expiresAt : null,
-      userEmail: profile.email || (isSignedIn ? AUTHORIZED_DIRECTOR_EMAIL : null),
-      userName: profile.name || (isSignedIn ? 'Richard Couse' : null),
+      userEmail: profile.email || (isSignedIn && configuredEmail ? configuredEmail : null),
+      userName: profile.name || (isSignedIn ? DIRECTOR_DISPLAY_NAME : null),
       userPicture: profile.picture || null,
     };
   },
@@ -111,9 +139,11 @@ export const GoogleIntegrationService = {
   isAuthorizedDirector(): boolean {
     const status = this.getAuthStatus();
     if (!status.isSignedIn) return false;
+    const configuredEmail = this.getDirectorEmail();
+    if (!configuredEmail) return true;
     return (
       !status.userEmail ||
-      status.userEmail.toLowerCase() === AUTHORIZED_DIRECTOR_EMAIL.toLowerCase()
+      status.userEmail.toLowerCase() === configuredEmail.toLowerCase()
     );
   },
 
@@ -150,10 +180,11 @@ export const GoogleIntegrationService = {
           return;
         }
 
+        const directorEmailHint = this.getDirectorEmail();
         const client = oauth2.initTokenClient({
           client_id: clientId,
           scope: GOOGLE_SCOPES,
-          hint: AUTHORIZED_DIRECTOR_EMAIL,
+          hint: directorEmailHint || undefined,
           callback: async (response) => {
             if (response.error) {
               reject(new Error(response.error_description || response.error));
@@ -247,8 +278,8 @@ export const GoogleIntegrationService = {
     }
 
     const boundary = `====_NextPart_${Date.now()}_====`;
-    const fromName = 'Richard Couse (Old Alex Coaching Director)';
-    const fromEmail = auth.userEmail || AUTHORIZED_DIRECTOR_EMAIL;
+    const fromName = `${DIRECTOR_DISPLAY_NAME} (Old Alex HC)`;
+    const fromEmail = auth.userEmail || this.getDirectorEmail();
 
     let mimeMessage = '';
     mimeMessage += `From: ${fromName} <${fromEmail}>\r\n`;

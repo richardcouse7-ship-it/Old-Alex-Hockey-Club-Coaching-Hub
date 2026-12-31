@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { OldAlexCrest } from './OldAlexCrest';
+import { STORAGE_KEYS, safeGetStorage, safeSetStorage } from '../../store/persistence/migration';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -41,11 +42,14 @@ export const PWAInstallBanner: React.FC = () => {
     checkStandalone();
 
     // 2. Check if dismissed recently (within 7 days)
-    const dismissedTime = localStorage.getItem('oldalex_pwa_banner_dismissed');
-    if (dismissedTime) {
-      const past = parseInt(dismissedTime, 10);
+    const dismissedTime = safeGetStorage<number | string | null>(
+      STORAGE_KEYS.PWA_BANNER_DISMISSED,
+      null
+    );
+    if (dismissedTime !== null) {
+      const past = typeof dismissedTime === 'number' ? dismissedTime : parseInt(dismissedTime, 10);
       const now = Date.now();
-      if (now - past < 7 * 24 * 60 * 60 * 1000) {
+      if (!Number.isNaN(past) && now - past < 7 * 24 * 60 * 60 * 1000) {
         setIsDismissed(true);
       } else {
         setIsDismissed(false);
@@ -98,7 +102,7 @@ export const PWAInstallBanner: React.FC = () => {
 
   const handleDismiss = () => {
     setIsDismissed(true);
-    localStorage.setItem('oldalex_pwa_banner_dismissed', Date.now().toString());
+    safeSetStorage(STORAGE_KEYS.PWA_BANNER_DISMISSED, Date.now());
   };
 
   // If already running standalone or dismissed, do not render banner

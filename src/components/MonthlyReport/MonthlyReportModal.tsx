@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Coach, PitchSector, SessionSlot } from '../../types';
 import { ExportService } from '../../services/exportService';
+import { computeSlotDurationMinutes } from '../../utils/timeUtils';
 
 interface MonthlyReportModalProps {
   isOpen: boolean;
@@ -34,31 +35,33 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
 }) => {
   if (!isOpen) return null;
 
-  // Compute Coach Hours (each slot is 1.25 hours = 75 mins)
-  const hoursPerSlot = 1.25;
+  // Compute Coach Hours directly from each slot's actual start/end duration
   const coachStats = coaches.map((coach) => {
-    const slotsCount = slots.filter((s) => s.assignedCoachIds.includes(coach.id)).length;
-    const totalHours = Math.round(slotsCount * hoursPerSlot * 10) / 10;
+    const coachSlots = slots.filter((s) => s.assignedCoachIds.includes(coach.id));
+    const totalMinutes = coachSlots.reduce((sum, s) => sum + computeSlotDurationMinutes(s), 0);
+    const totalHours = Math.round((totalMinutes / 60) * 10) / 10;
     return {
       coach,
-      slotsCount,
+      slotsCount: coachSlots.length,
       totalHours,
     };
   }).sort((a, b) => b.totalHours - a.totalHours);
 
   // Sector stats
   const sectorUsage = sectors.map((sec) => {
-    const count = slots.filter((s) => s.pitchSectorId === sec.id).length;
-    const hours = Math.round(count * hoursPerSlot * 10) / 10;
+    const secSlots = slots.filter((s) => s.pitchSectorId === sec.id);
+    const totalMinutes = secSlots.reduce((sum, s) => sum + computeSlotDurationMinutes(s), 0);
+    const hours = Math.round((totalMinutes / 60) * 10) / 10;
     return {
       sector: sec,
-      count,
+      count: secSlots.length,
       hours,
     };
   });
 
   const totalSessions = slots.length;
-  const totalCoachingHours = Math.round(totalSessions * hoursPerSlot * 10) / 10;
+  const totalCoachingMinutes = slots.reduce((sum, s) => sum + computeSlotDurationMinutes(s), 0);
+  const totalCoachingHours = Math.round((totalCoachingMinutes / 60) * 10) / 10;
   const readySlots = slots.filter((s) => s.status === 'Ready').length;
   const complianceRate = totalSessions > 0 ? Math.round((readySlots / totalSessions) * 100) : 100;
 
@@ -154,7 +157,7 @@ export const MonthlyReportModal: React.FC<MonthlyReportModalProps> = ({
             <div className="text-2xl font-bold text-red-400 font-mono-data mt-1">
               {totalCoachingHours}h
             </div>
-            <span className="text-[10px] text-neutral-400">75 mins per slot block</span>
+            <span className="text-[10px] text-neutral-400">Calculated from start/end times</span>
           </div>
 
           <div className="p-4 rounded-2xl bg-neutral-950 border border-neutral-800">

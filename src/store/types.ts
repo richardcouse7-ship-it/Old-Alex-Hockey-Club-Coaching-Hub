@@ -7,9 +7,13 @@ import {
   ClubWhatsAppGroup,
   Coach,
   CoachAvailability,
+  CurriculumGroupProgress,
   Drill,
+  EapConfig,
   FirstAidIncident,
+  KitInventoryState,
   MatchFixture,
+  MissingKitReport,
   PitchSector,
   Player,
   ScheduleConflict,
@@ -32,6 +36,7 @@ export type ActiveModalType =
   | 'calendar_manager'
   | 'emergency_safety'
   | 'schedule_import'
+  | 'fixtures_import'
   | 'google_sync'
   | 'quick_score'
   | 'bulk_timings'
@@ -57,6 +62,7 @@ export interface SlotsSlice {
   deleteSlotsByDate: (date: string) => void;
   applyMasterTemplate: (newSlots: SessionSlot[]) => void;
   setSlots: (slots: SessionSlot[]) => void;
+  setCustomSundayTemplates: (templates: SundayMasterTemplate[]) => void;
   saveCustomTemplate: (template: SundayMasterTemplate) => void;
   deleteCustomTemplate: (templateId: string) => void;
 }
@@ -132,16 +138,32 @@ export interface OperationsSlice {
   attendance: Record<string, AttendanceRecord[]>;
   blitzTournaments: BlitzTournament[];
   whatsAppGroups: ClubWhatsAppGroup[];
+  eapConfig: EapConfig;
+  kitInventory: KitInventoryState;
+  curriculumProgress: Record<string, CurriculumGroupProgress>;
 
   // Domain Actions
   setFirstAid: (firstAid: FirstAidIncident[]) => void;
   setPlayers: (players: Player[]) => void;
+  mergePlayers: (incoming: Player[]) => { addedCount: number; updatedCount: number };
+  setAttendance: (attendance: Record<string, AttendanceRecord[]>) => void;
   setBlitzTournaments: (tournaments: BlitzTournament[]) => void;
   setWhatsAppGroups: (groups: ClubWhatsAppGroup[]) => void;
   toggleChecklistItem: (itemId: string) => void;
+  resetChecklist: () => void;
   setChecklist: (items: SundayPrepChecklist[]) => void;
   updateGearAllocation: (updated: SectorGearAllocation[]) => void;
   logFirstAidIncident: (incident: FirstAidIncident) => void;
+  updateEapConfig: (config: EapConfig) => void;
+  setKitInventory: (inventory: KitInventoryState) => void;
+  setIcePackCount: (count: number) => void;
+  addMissingKitReport: (report: Omit<MissingKitReport, 'id' | 'resolved' | 'createdAt'>) => void;
+  toggleMissingKitReportResolved: (reportId: string) => void;
+  setCurriculumProgress: (progress: Record<string, CurriculumGroupProgress>) => void;
+  updateCurriculumProgress: (
+    ageGroup: AgeGroup,
+    updates: Partial<CurriculumGroupProgress>
+  ) => void;
   addPlayer: (player: Player) => void;
   updatePlayer: (playerId: string, updates: Partial<Player>) => void;
   deletePlayer: (playerId: string) => void;
@@ -184,6 +206,7 @@ export interface NavigationSlice {
   // Domain Actions
   setCurrentTab: (tab: string) => void;
   setSelectedDate: (date: string) => void;
+  syncTabFromHash: () => void;
 }
 
 // ==========================================

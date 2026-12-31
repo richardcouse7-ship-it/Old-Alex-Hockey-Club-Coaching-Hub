@@ -18,12 +18,20 @@ import {
   FileSpreadsheet,
   Layers,
   Sparkles,
+  RefreshCw,
+  Link,
+  Settings,
 } from 'lucide-react';
 import { AgeGroup, MatchFixture, PitchSector, SessionSlot } from '../../types';
 import { ExportService } from '../../services/exportService';
 import { QuickScoreModal } from './QuickScoreModal';
 import { LeinsterFixturesImportModal } from './LeinsterFixturesImportModal';
-import { useAppStore } from '../../store';
+import { useAppStore, computeFixturePitchClashes } from '../../store';
+import {
+  GoogleSheetSyncService,
+  DEFAULT_INTER_SHEET_URL,
+  DEFAULT_INTER_TAB_NAME,
+} from '../../services/googleSheetSyncService';
 
 interface FixturesViewProps {
   fixtures: MatchFixture[];
@@ -46,11 +54,57 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
   const [dateScope, setDateScope] = useState<'ALL_SEASON' | 'SELECTED_DATE'>('ALL_SEASON');
   const [selectedGroupFilter, setSelectedGroupFilter] = useState<'ALL' | AgeGroup>('ALL');
   const [selectedRankedTeamFilter, setSelectedRankedTeamFilter] = useState<string>('ALL');
+  const [needsStaffingOnly, setNeedsStaffingOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const coaches = useAppStore((s) => s.coaches);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [selectedFixtureForScore, setSelectedFixtureForScore] = useState<MatchFixture | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [isSyncingSheet, setIsSyncingSheet] = useState(false);
+  const [lastSyncTime, setLastSyncTime] = useState<string | null>(() =>
+    GoogleSheetSyncService.getLastSyncTimestamp()
+  );
+
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
+
+  const handleSyncGoogleSheet = async () => {
+    setIsSyncingSheet(true);
+    try {
+      const summary = await GoogleSheetSyncService.syncToStore();
+      onUpdateFixtures(useAppStore.getState().fixtures);
+      setLastSyncTime(summary.timestamp);
+      setToastMsg(
+        `Successfully synced ${summary.importedCount + summary.updatedCount} Inter fixtures from Google Sheets! (Inter A–E)`
+      );
+      setTimeout(() => setToastMsg(null), 4500);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setToastMsg(`Google Sheets sync error: ${msg}`);
+      setTimeout(() => setToastMsg(null), 5000);
+    } finally {
+      setIsSyncingSheet(false);
+    }
+  };
+
+  const handleSyncAllSquads = async () => {
+    setIsSyncingAll(true);
+    try {
+      const summary = await GoogleSheetSyncService.syncAllOldAlexTabs();
+      onUpdateFixtures(useAppStore.getState().fixtures);
+      setLastSyncTime(summary.timestamp);
+      setToastMsg(
+        `Successfully synced ${summary.importedCount + summary.updatedCount} fixtures across ALL Old Alex squads (Inters, Minors, 1st Years, 6th Class)!`
+      );
+      setTimeout(() => setToastMsg(null), 5000);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setToastMsg(`Google Sheets sync error: ${msg}`);
+      setTimeout(() => setToastMsg(null), 5000);
+    } finally {
+      setIsSyncingAll(false);
+    }
+  };
 
   // Discover distinct Training Groups and Ranked Teams from fixtures
   const availableTrainingGroups = useMemo(() => {
@@ -83,22 +137,11 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
   const [newUmpires, setNewUmpires] = useState('David Gray, Club Appointed');
   const [newNotes, setNewNotes] = useState('');
 
-  // Check for pitch clashes with Sunday coaching slots
-  const detectedClashes: { fixture: MatchFixture; conflictingSlot: SessionSlot }[] = [];
-  for (const fix of fixtures) {
-    if (fix.isHome && fix.date === selectedDate) {
-      // Check if slot overlaps with match time
-      const matchHour = parseInt(fix.pushbackTime.split(':')[0], 10);
-      for (const slot of slots) {
-        if (slot.date === selectedDate) {
-          const slotStartHour = parseInt(slot.timeSlot.split('–')[0]?.trim().split(':')[0] || '0', 10);
-          if (Math.abs(matchHour - slotStartHour) <= 1) {
-            detectedClashes.push({ fixture: fix, conflictingSlot: slot });
-          }
-        }
-      }
-    }
-  }
+  // Check for pitch clashes with Sunday coaching slots (Away-safe, full-pitch aware, exact minute overlap)
+  const detectedClashes = useMemo(
+    () => computeFixturePitchClashes(fixtures, slots, selectedDate),
+    [fixtures, slots, selectedDate]
+  );
 
   const filteredFixtures = useMemo(() => {
     return fixtures
@@ -124,6 +167,13 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
             f.date.includes(q)
           );
         }
+        if (needsStaffingOnly) {
+          const needsCoach =
+            !f.leadCoachOrManager ||
+            f.leadCoachOrManager.trim().toUpperCase() === 'TBC';
+          const needsUmpire = !f.umpires || f.umpires.length === 0;
+          if (!needsCoach && !needsUmpire) return false;
+        }
         return true;
       })
       .sort((a, b) => {
@@ -138,6 +188,7 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
     selectedGroupFilter,
     selectedRankedTeamFilter,
     searchQuery,
+    needsStaffingOnly,
   ]);
 
   const handleLeinsterImport = (imported: MatchFixture[], mode: 'replace' | 'merge') => {
@@ -230,22 +281,122 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleSyncGoogleSheet}
+            disabled={isSyncingSheet || isSyncingAll}
+            className="px-3.5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
+            title="1-Click Sync Inter matches from the linked Google Sheet"
+          >
+            {isSyncingSheet ? (
+              <RefreshCw className="w-4 h-4 animate-spin text-white" />
+            ) : (
+              <RefreshCw className="w-4 h-4 text-emerald-200" />
+            )}
+            <span>{isSyncingSheet ? 'Syncing Inters...' : 'Sync Inters'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSyncAllSquads}
+            disabled={isSyncingAll || isSyncingSheet}
+            className="px-3.5 py-2 text-xs font-bold bg-sky-600 hover:bg-sky-500 disabled:bg-neutral-800 disabled:text-neutral-500 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
+            title="Sync all configured Old Alex squad tabs"
+          >
+            {isSyncingAll ? (
+              <RefreshCw className="w-4 h-4 animate-spin text-white" />
+            ) : (
+              <Sparkles className="w-4 h-4 text-sky-200" />
+            )}
+            <span>{isSyncingAll ? 'Syncing All...' : 'Sync All Squads'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
-            className="px-4 py-2 text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md border border-neutral-750 active:scale-95"
+            className="px-3.5 py-2 text-xs font-semibold bg-neutral-900 hover:bg-neutral-800 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md border border-neutral-750 active:scale-95 cursor-pointer"
+            title="Link Google Sheet, select tabs, or upload CSV"
           >
-            <FileSpreadsheet className="w-4 h-4 text-red-500" />
-            <span>Import Leinster Fixtures (CSV)</span>
+            <Link className="w-4 h-4 text-sky-400" />
+            <span>Link / Import Sheets</span>
           </button>
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="px-4 py-2 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95"
+            className="px-3.5 py-2 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add League Fixture</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Linked Google Sheet Status & 1-Click Sync Card */}
+      <div className="bg-neutral-950 border border-neutral-800 p-4 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-950/80 border border-emerald-700/60 flex items-center justify-center text-emerald-400 shrink-0">
+            <FileSpreadsheet className="w-4 h-4" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-white text-xs">Linked Google Sheet:</span>
+              <span className="text-[10px] font-mono-data bg-emerald-950 text-emerald-300 border border-emerald-800/80 px-2 py-0.5 rounded-full font-bold">
+                Old Alex Leinster Fixtures
+              </span>
+              <span className="text-[10px] font-mono-data bg-neutral-900 text-neutral-300 border border-neutral-750 px-2 py-0.5 rounded-full font-medium">
+                {fixtures.length} Total · {homeCount} Home · {awayCount} Away
+              </span>
+            </div>
+            <p className="text-[11px] text-neutral-400 mt-1 flex flex-wrap items-center gap-2">
+              <span>Primary Tab: <strong>{DEFAULT_INTER_TAB_NAME} (Inters A–E)</strong></span>
+              <span>·</span>
+              <span className="text-neutral-300">
+                {lastSyncTime
+                  ? `Last synced: ${new Date(lastSyncTime).toLocaleDateString()} at ${new Date(lastSyncTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Ready to sync official season fixtures'}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSyncGoogleSheet}
+            disabled={isSyncingSheet || isSyncingAll}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-sm cursor-pointer"
+            title="Sync Inters (45 matches)"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingSheet ? 'animate-spin' : ''}`} />
+            <span>{isSyncingSheet ? 'Syncing...' : 'Sync Inters'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSyncAllSquads}
+            disabled={isSyncingAll || isSyncingSheet}
+            className="px-3 py-1.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold rounded-lg flex items-center gap-1.5 transition-all active:scale-95 shadow-sm cursor-pointer"
+            title="Sync all configured Old Alex squad tabs"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-sky-200" />
+            <span>{isSyncingAll ? 'Syncing...' : 'Sync All Squads'}</span>
+          </button>
+          <a
+            href={GoogleSheetSyncService.getLinkedSheetUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white border border-neutral-750 font-semibold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
+            title="Open Google Sheet directly in a new browser tab"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-neutral-400" />
+            <span>Open Sheet</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => setShowImportModal(true)}
+            className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white border border-neutral-750 font-semibold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
+            title="Inspect rows, choose tabs, or re-link sheet URL"
+          >
+            <Settings className="w-3.5 h-3.5 text-neutral-400" />
+            <span>Options</span>
           </button>
         </div>
       </div>
@@ -322,6 +473,18 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
                 Away ({awayCount})
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setNeedsStaffingOnly((prev) => !prev)}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg border transition-colors cursor-pointer ${
+                needsStaffingOnly
+                  ? 'bg-amber-600 text-white border-amber-500'
+                  : 'bg-neutral-900 text-neutral-300 border-neutral-750 hover:text-white'
+              }`}
+            >
+              Needs Coach / Umpire
+            </button>
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -448,19 +611,55 @@ export const FixturesView: React.FC<FixturesViewProps> = ({
               </div>
             </div>
 
-            {/* Logistics Grid */}
+            {/* Logistics Grid (with inline Lead Coach & Umpire assignment) */}
             <div className="grid grid-cols-2 gap-2 p-3 bg-neutral-900 rounded-xl border border-neutral-800 text-xs">
               <div>
                 <span className="text-[10px] uppercase font-bold text-neutral-400 block">Venue</span>
                 <span className="font-semibold text-white truncate block">{fix.venue}</span>
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Lead Coach / Mgr</span>
-                <span className="font-semibold text-white truncate block">{fix.leadCoachOrManager}</span>
+                <label className="text-[10px] uppercase font-bold text-neutral-400 block">Lead Coach / Mgr</label>
+                <select
+                  value={fix.leadCoachOrManager || 'TBC'}
+                  onChange={(e) => {
+                    const updated = fixtures.map((f) =>
+                      f.id === fix.id ? { ...f, leadCoachOrManager: e.target.value } : f
+                    );
+                    onUpdateFixtures(updated);
+                  }}
+                  className="mt-0.5 w-full bg-neutral-950 border border-neutral-750 rounded-lg px-2 py-1 text-xs font-semibold text-white focus:outline-none focus:border-red-500"
+                >
+                  <option value="TBC">TBC</option>
+                  {fix.leadCoachOrManager &&
+                    fix.leadCoachOrManager !== 'TBC' &&
+                    !coaches.some((c) => c.name === fix.leadCoachOrManager) && (
+                      <option value={fix.leadCoachOrManager}>{fix.leadCoachOrManager}</option>
+                    )}
+                  {coaches.map((c) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <div className="col-span-2 pt-1 border-t border-neutral-800">
-                <span className="text-[10px] uppercase font-bold text-neutral-400 block">Umpires</span>
-                <span className="text-neutral-200">{fix.umpires.join(' & ') || 'Club Appointed'}</span>
+              <div className="col-span-2 pt-1.5 border-t border-neutral-800">
+                <label className="text-[10px] uppercase font-bold text-neutral-400 block">Umpires (comma separated)</label>
+                <input
+                  type="text"
+                  value={(fix.umpires || []).join(', ')}
+                  placeholder="TBC — enter umpire name(s)"
+                  onChange={(e) => {
+                    const list = e.target.value
+                      .split(',')
+                      .map((u) => u.trim())
+                      .filter(Boolean);
+                    const updated = fixtures.map((f) =>
+                      f.id === fix.id ? { ...f, umpires: list } : f
+                    );
+                    onUpdateFixtures(updated);
+                  }}
+                  className="mt-0.5 w-full bg-neutral-950 border border-neutral-750 rounded-lg px-2 py-1 text-xs text-neutral-200 placeholder-neutral-500 focus:outline-none focus:border-red-500"
+                />
               </div>
             </div>
 

@@ -1,12 +1,19 @@
 import { AppSliceCreator, PreferencesSlice } from '../types';
 import { persistenceAdapter } from '../persistence/LocalStoragePersistenceAdapter';
 
+export const RETIRED_DEFAULT_PIN = '1893';
+
+export function isValidPrivatePin(pin: string): boolean {
+  const trimmed = pin.trim();
+  return trimmed.length >= 4 && trimmed !== RETIRED_DEFAULT_PIN;
+}
+
 export const createPreferencesSlice: AppSliceCreator<PreferencesSlice> = (set, get) => ({
   isSunMode: false,
   isSidebarCollapsed: false,
   isSimulatingOffline: false,
   isDirectorUnlocked: false,
-  directorPin: '1893',
+  directorPin: '',
 
   toggleSunMode: () => {
     const next = !get().isSunMode;
@@ -28,7 +35,11 @@ export const createPreferencesSlice: AppSliceCreator<PreferencesSlice> = (set, g
 
   unlockDirector: (pin: string) => {
     const currentPin = get().directorPin;
-    if (pin.trim() === currentPin || pin.trim() === '1893') {
+    const candidate = pin.trim();
+    if (!isValidPrivatePin(currentPin)) {
+      return false;
+    }
+    if (candidate === currentPin) {
       set({ isDirectorUnlocked: true });
       persistenceAdapter.saveKey('isDirectorUnlocked', true);
       return true;
@@ -47,9 +58,10 @@ export const createPreferencesSlice: AppSliceCreator<PreferencesSlice> = (set, g
   },
 
   setDirectorPin: (newPin: string) => {
-    if (newPin.trim().length >= 4) {
-      set({ directorPin: newPin.trim() });
-      persistenceAdapter.saveKey('directorPin', newPin.trim());
+    const trimmed = newPin.trim();
+    if (isValidPrivatePin(trimmed)) {
+      set({ directorPin: trimmed });
+      persistenceAdapter.saveKey('directorPin', trimmed);
     }
   },
 });

@@ -21,6 +21,7 @@ import {
 } from './components';
 import { useAppStore } from '../../store';
 import { isAwaySession, normalizeAwaySlot } from '../../utils/awayFixtureUtils';
+import { formatISODateLocal } from '../../utils/dateUtils';
 
 export interface SundayTimetableProps {
   slots: SessionSlot[];
@@ -41,6 +42,7 @@ export interface SundayTimetableProps {
   onOpenCalendarManager?: () => void;
   onUpdateAllSlots?: (slots: SessionSlot[]) => void;
   onOpenImportModal?: () => void;
+  onOpenFixturesImportModal?: () => void;
   showToast?: (msg: string) => void;
 }
 
@@ -52,6 +54,7 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
   selectedDate,
   drills,
   availability,
+  fixtures = [],
   onSelectSlot,
   onUpdateSlotCoach,
   onCopyWhatsApp,
@@ -61,6 +64,7 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
   onOpenCalendarManager,
   onUpdateAllSlots,
   onOpenImportModal,
+  onOpenFixturesImportModal,
   showToast = () => {},
 }) => {
   const [selectedPathway, setSelectedPathway] = useState<Pathway | 'ALL'>('ALL');
@@ -142,8 +146,12 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
   const handleCopyFromPrevious = () => {
     const datesWithSlots = Array.from(
       new Set(slots.filter((s) => s.date !== selectedDate).map((s) => s.date))
-    );
-    const sourceDate = datesWithSlots[0] || '2026-09-13';
+    ).sort();
+    const priorDates = datesWithSlots.filter((d) => d < selectedDate);
+    const sourceDate =
+      priorDates[priorDates.length - 1] ||
+      datesWithSlots[datesWithSlots.length - 1] ||
+      '2026-09-13';
     duplicateSchedule(sourceDate, selectedDate);
     showToast(
       `Copied ${slots.filter((s) => s.date === sourceDate).length} sessions from ${sourceDate} to ${selectedDate}!`
@@ -156,7 +164,7 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
     showToast(`Shifted all Sunday sessions by ${dir} mins!`);
   };
 
-  const formattedDate = new Date(selectedDate).toLocaleDateString('en-IE', {
+  const formattedDate = formatISODateLocal(selectedDate, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -177,6 +185,7 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
         onToggleViewMode={setViewMode}
         onShiftTimings={handleShiftTimings}
         onOpenImportModal={onOpenImportModal}
+        onOpenFixturesImportModal={onOpenFixturesImportModal}
         onCopyWhatsApp={onCopyWhatsApp}
         copiedWhatsApp={copiedWhatsApp}
         onAddNewSlot={() => onAddCustomSlot()}

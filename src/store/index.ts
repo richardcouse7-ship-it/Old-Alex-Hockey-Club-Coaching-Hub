@@ -25,8 +25,8 @@ export const useAppStore = create<AppState>()((...a) => ({
 const initialPersistedState = persistenceAdapter.load();
 useAppStore.setState(initialPersistedState);
 
-if (typeof window !== 'undefined') {
-  (window as any).__store = useAppStore;
+if (typeof window !== 'undefined' && import.meta.env.DEV) {
+  (window as unknown as { __store?: typeof useAppStore }).__store = useAppStore;
 }
 
 export * from './types';

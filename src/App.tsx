@@ -19,12 +19,13 @@ import {
   useAppStore,
   selectConflicts,
   selectUtilization,
-  selectUnreadNotificationsCount,
+  selectActiveAlertsCount,
 } from './store';
 import {
   Player,
   SessionSlot,
 } from './types';
+import { isAwaySession } from './utils/awayFixtureUtils';
 import { WifiOff } from 'lucide-react';
 
 // Lazy-loaded secondary tab views (Loaded on-demand when switching tabs)
@@ -107,13 +108,13 @@ export default function App() {
   const toggleChecklistItem = useAppStore((s) => s.toggleChecklistItem);
   const setAvailability = useAppStore((s) => s.setAvailability);
   const updateGearAllocation = useAppStore((s) => s.updateGearAllocation);
-  const logFirstAidIncident = useAppStore((s) => s.logFirstAidIncident);
+  const setFirstAid = useAppStore((s) => s.setFirstAid);
   const applyMasterTemplate = useAppStore((s) => s.applyMasterTemplate);
 
   // Derived Selectors
   const conflicts = useAppStore(selectConflicts);
   const utilization = useAppStore(selectUtilization);
-  const unreadCount = useAppStore(selectUnreadNotificationsCount);
+  const activeAlertsCount = useAppStore(selectActiveAlertsCount);
 
   // Local transient state
   const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
@@ -139,14 +140,19 @@ export default function App() {
     } else {
       const now = new Date();
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
-      const activeSlot = slots.find((s) => {
+      const homeSlotsForDate = slots.filter(
+        (s) => s.date === selectedDate && !isAwaySession(s)
+      );
+      const activeSlot = homeSlotsForDate.find((s) => {
         const [sh, sm] = (s.startTime || '09:00').split(':').map(Number);
         const [eh, em] = (s.endTime || '10:15').split(':').map(Number);
         const startMin = (sh || 9) * 60 + (sm || 0);
         const endMin = (eh || 10) * 60 + (em || 15);
         return currentMinutes >= startMin && currentMinutes <= endMin;
       });
-      openModal('pitch_companion', { slot: activeSlot || slots[0] || null });
+      openModal('pitch_companion', {
+        slot: activeSlot || homeSlotsForDate[0] || slots[0] || null,
+      });
     }
   };
 
@@ -195,7 +201,7 @@ export default function App() {
         isOnline={isOnline}
         isSimulatingOffline={isSimulatingOffline}
         onToggleSimulateOffline={toggleOfflineSim}
-        unreadNotificationsCount={unreadCount}
+        unreadNotificationsCount={activeAlertsCount}
         onOpenNotifications={() => openModal('notifications_drawer')}
         onOpenReport={() => openModal('report')}
         onOpenTacticalStudio={() => openModal('tactical_studio')}
@@ -207,6 +213,7 @@ export default function App() {
         onOpenEmergencyModal={() => handleOpenEmergencyModal()}
         onOpenGoogleModal={() => openModal('google_sync')}
         onOpenImportModal={() => openModal('schedule_import')}
+        onOpenFixturesImportModal={() => openModal('fixtures_import')}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={toggleSidebarCollapse}
         isSunMode={isSunMode}
@@ -229,6 +236,7 @@ export default function App() {
           onCopyWhatsApp={() => handleOpenExportHub('whatsapp')}
           copiedWhatsApp={copiedWhatsApp}
           unreadNotifications={notifications.filter((n) => !n.read)}
+          activeAlertsCount={activeAlertsCount}
           onOpenNotificationsModal={() => openModal('notifications_drawer')}
           isOnline={isOnline}
           isSimulatingOffline={isSimulatingOffline}
@@ -295,6 +303,7 @@ export default function App() {
                   onOpenImportModal={(initialText) =>
                     openModal('schedule_import', initialText ? { initialText } : undefined)
                   }
+                  onOpenFixturesImportModal={() => openModal('fixtures_import')}
                   isOnline={isOnline && !isSimulatingOffline}
                 />
               )}
@@ -319,6 +328,7 @@ export default function App() {
                   onOpenCalendarManager={() => openModal('calendar_manager')}
                   onUpdateAllSlots={setSlots}
                   onOpenImportModal={() => openModal('schedule_import')}
+                  onOpenFixturesImportModal={() => openModal('fixtures_import')}
                   showToast={showToast}
                 />
               )}
@@ -382,9 +392,7 @@ export default function App() {
                   gearAllocations={sectorGear}
                   firstAidIncidents={firstAid}
                   onUpdateGear={updateGearAllocation}
-                  onUpdateFirstAid={(incidents) => {
-                    if (incidents[0]) logFirstAidIncident(incidents[0]);
-                  }}
+                  onUpdateFirstAid={setFirstAid}
                   selectedDate={selectedDate}
                 />
               )}

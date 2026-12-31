@@ -58,7 +58,8 @@ export const NotificationService = {
     try {
       const stored = localStorage.getItem(NOTIFICATIONS_KEY);
       if (!stored) return INITIAL_NOTIFICATIONS;
-      return JSON.parse(stored);
+      const parsed = JSON.parse(stored);
+      return Array.isArray(parsed) ? (parsed as AppNotification[]) : INITIAL_NOTIFICATIONS;
     } catch {
       return INITIAL_NOTIFICATIONS;
     }
@@ -101,7 +102,7 @@ export const NotificationService = {
       try {
         new Notification(`Old Alex Hockey: ${title}`, {
           body: message,
-          icon: '/favicon.ico',
+          icon: './crest.jpg',
           tag: 'old-alex-hockey-update',
         });
       } catch (err) {

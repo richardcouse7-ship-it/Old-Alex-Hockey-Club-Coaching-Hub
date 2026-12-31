@@ -9,18 +9,20 @@ import { useAppStore } from '../store';
 /**
  * Custom hook to manage browser and window lifecycle concerns:
  * - Online / offline network connectivity state and user notifications
+ * - Hash URL synchronization for Back/Forward navigation
  * - Body scroll lock management when mobile sidebar drawer is open
  */
 export function useAppLifecycle() {
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const showToast = useAppStore((s) => s.showToast);
   const mobileSidebarOpen = useAppStore((s) => s.mobileSidebarOpen);
+  const syncTabFromHash = useAppStore((s) => s.syncTabFromHash);
 
   // Monitor connectivity
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      showToast('Connection restored: Synchronized with Old Alex Cloud');
+      showToast('Connection restored: Back online (changes saved locally on this device)');
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -35,6 +37,15 @@ export function useAppLifecycle() {
       window.removeEventListener('offline', handleOffline);
     };
   }, [showToast]);
+
+  // Synchronize Zustand currentTab on browser Back/Forward hash navigation
+  useEffect(() => {
+    const handleHashChange = () => {
+      syncTabFromHash();
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, [syncTabFromHash]);
 
   // Lock body scroll when mobile drawer is open so touch scrolling targets the menu
   useEffect(() => {

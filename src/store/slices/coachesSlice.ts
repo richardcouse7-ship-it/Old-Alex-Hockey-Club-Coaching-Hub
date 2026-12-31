@@ -1,9 +1,30 @@
 import { AppSliceCreator, CoachesSlice } from '../types';
 import { persistenceAdapter } from '../persistence/LocalStoragePersistenceAdapter';
 import { StorageService } from '../../services/storageService';
-import { Coach, CoachAvailability } from '../../types';
+import { Coach, CoachAvailability, SessionSlot } from '../../types';
 import { COACHES } from '../../data/initialData';
 import { syncWithMasterRoster } from '../persistence/migration';
+import { getSlotIntervalMinutes, intervalsOverlap } from '../selectors';
+
+const MORNING_CUTOFF_MINUTES = 13 * 60; // 13:00
+const AFTERNOON_START_MINUTES = 12 * 60; // 12:00
+
+function isCoachAvailableForSlot(
+  status: CoachAvailability['status'],
+  slot: SessionSlot
+): boolean {
+  if (status === 'AVAILABLE') return true;
+  const interval = getSlotIntervalMinutes(slot);
+  if (!interval) return status === 'MORNING_ONLY';
+  const [startMin, endMin] = interval;
+  if (status === 'MORNING_ONLY') {
+    return endMin <= MORNING_CUTOFF_MINUTES;
+  }
+  if (status === 'AFTERNOON_ONLY') {
+    return startMin >= AFTERNOON_START_MINUTES;
+  }
+  return false;
+}
 
 export const createCoachesSlice: AppSliceCreator<CoachesSlice> = (set, get) => ({
   coaches: [],
@@ -86,25 +107,70 @@ export const createCoachesSlice: AppSliceCreator<CoachesSlice> = (set, get) => (
   },
 
   autoAssignCoachesToDate: (date: string) => {
-    const dateSlots = get().slots.filter((s) => s.date === date);
-    const availableCoachIds = get()
-      .availability.filter((a) => a.date === date && a.status === 'AVAILABLE')
-      .map((a) => a.coachId);
+    const eligibleRecords = get().availability.filter(
+      (a) =>
+        a.date === date &&
+        (a.status === 'AVAILABLE' ||
+          a.status === 'MORNING_ONLY' ||
+          a.status === 'AFTERNOON_ONLY')
+    );
+
+    if (eligibleRecords.length === 0) return 0;
+
+    // Track every busy interval per coach (existing + newly assigned during this run)
+    const coachSchedule = new Map<string, { interval: [number, number] | null; timeSlot: string }[]>();
+    const addCoachBooking = (coachId: string, slot: SessionSlot) => {
+      const list = coachSchedule.get(coachId) || [];
+      list.push({ interval: getSlotIntervalMinutes(slot), timeSlot: slot.timeSlot });
+      coachSchedule.set(coachId, list);
+    };
+
+    for (const slot of get().slots) {
+      if (slot.date !== date) continue;
+      for (const coachId of slot.assignedCoachIds) {
+        addCoachBooking(coachId, slot);
+      }
+    }
+
+    const isCoachFreeForSlot = (coachId: string, slot: SessionSlot): boolean => {
+      const bookings = coachSchedule.get(coachId) || [];
+      const targetInterval = getSlotIntervalMinutes(slot);
+      return !bookings.some((b) => {
+        if (targetInterval && b.interval) {
+          return intervalsOverlap(
+            targetInterval[0],
+            targetInterval[1],
+            b.interval[0],
+            b.interval[1]
+          );
+        }
+        return b.timeSlot.trim() === slot.timeSlot.trim();
+      });
+    };
 
     let assignedCount = 0;
     const nextSlots = get().slots.map((slot) => {
-      if (slot.date === date && slot.assignedCoachIds.length === 0 && availableCoachIds.length > 0) {
-        // Find an available coach not already working in this time slot
-        const busyInTimeSlot = dateSlots
-          .filter((s) => s.timeSlot === slot.timeSlot)
-          .flatMap((s) => s.assignedCoachIds);
+      if (slot.date === date && slot.assignedCoachIds.length === 0) {
+        // Prefer least-loaded eligible coach who is free during this slot's interval
+        const candidates = eligibleRecords
+          .filter(
+            (rec) =>
+              isCoachAvailableForSlot(rec.status, slot) &&
+              isCoachFreeForSlot(rec.coachId, slot)
+          )
+          .sort(
+            (a, b) =>
+              (coachSchedule.get(a.coachId)?.length || 0) -
+              (coachSchedule.get(b.coachId)?.length || 0)
+          );
 
-        const freeCoachId = availableCoachIds.find((id) => !busyInTimeSlot.includes(id));
-        if (freeCoachId) {
+        const chosen = candidates[0];
+        if (chosen) {
           assignedCount++;
+          addCoachBooking(chosen.coachId, slot);
           return {
             ...slot,
-            assignedCoachIds: [freeCoachId],
+            assignedCoachIds: [chosen.coachId],
             status: 'Ready' as const,
           };
         }

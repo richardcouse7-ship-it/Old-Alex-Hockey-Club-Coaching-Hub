@@ -1,6 +1,65 @@
 import { SEASON_SUNDAYS, SeasonSunday } from '../data/seasonCalendar';
 
 /**
+ * Parses an ISO date string ('YYYY-MM-DD') as a local calendar date,
+ * avoiding UTC-midnight timezone shifts west of UTC.
+ */
+export function parseISODateLocal(isoDate: string): Date {
+  const match = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) {
+    return new Date(isoDate);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  return new Date(year, month - 1, day);
+}
+
+/**
+ * Formats an ISO calendar date ('YYYY-MM-DD') using en-IE locale without UTC drift.
+ * Uses native Temporal.PlainDate when available, falling back to local Date construction.
+ */
+export function formatISODateLocal(
+  isoDate: string,
+  options: Intl.DateTimeFormatOptions = {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  },
+  locale = 'en-IE'
+): string {
+  if (!isoDate) return '';
+  const match = isoDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    const globalTemporal = (globalThis as {
+      Temporal?: {
+        PlainDate?: {
+          from: (iso: string) => {
+            toLocaleString: (loc: string, opts?: Intl.DateTimeFormatOptions) => string;
+          };
+        };
+      };
+    }).Temporal;
+    if (globalTemporal?.PlainDate) {
+      try {
+        return globalTemporal.PlainDate.from(`${match[1]}-${match[2]}-${match[3]}`).toLocaleString(
+          locale,
+          options
+        );
+      } catch {
+        // Fallback to local Date below
+      }
+    }
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString(
+      locale,
+      options
+    );
+  }
+  const parsed = new Date(isoDate);
+  return Number.isNaN(parsed.getTime()) ? isoDate : parsed.toLocaleDateString(locale, options);
+}
+
+/**
  * Format a Date object into 'YYYY-MM-DD' ISO format based on local year/month/day
  * avoiding timezone offset shifts.
  */

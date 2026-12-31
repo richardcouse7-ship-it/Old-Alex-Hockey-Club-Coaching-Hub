@@ -1,10 +1,22 @@
-import React from 'react';
-import { Clock, Users, Play, Edit2, ChevronRight, BookOpen } from 'lucide-react';
-import { Drill } from '../../../types';
+import React, { useMemo } from 'react';
+import {
+  Clock,
+  Users,
+  Play,
+  Edit2,
+  ChevronRight,
+  BookOpen,
+  ShieldCheck,
+  Layers,
+} from 'lucide-react';
+import { Drill, TechnicalFocusGroup } from '../../../types';
 import { TacticalDiagram } from '../../TacticalBoard/TacticalDiagram';
+import { TECHNICAL_FOCUS_GROUPS, inferDrillTaxonomy } from '../constants';
+import { DrillLibraryViewMode } from './DrillFilterBar';
 
 export interface DrillCardGridProps {
   drills: Drill[];
+  viewMode?: DrillLibraryViewMode;
   onSelectDrill: (drill: Drill) => void;
   onAnimateDrill: (drill: Drill) => void;
   onEditDiagram: (drill: Drill) => void;
@@ -12,146 +24,200 @@ export interface DrillCardGridProps {
 
 export const DrillCardGrid: React.FC<DrillCardGridProps> = ({
   drills,
+  viewMode = 'grid',
   onSelectDrill,
   onAnimateDrill,
   onEditDiagram,
 }) => {
+  const groupedSections = useMemo(() => {
+    if (viewMode !== 'grouped') return [];
+
+    const buckets = new Map<TechnicalFocusGroup, Drill[]>();
+    for (const drill of drills) {
+      const groupId = drill.technicalFocusGroup || inferDrillTaxonomy(drill).technicalFocusGroup;
+      const list = buckets.get(groupId) || [];
+      list.push(drill);
+      buckets.set(groupId, list);
+    }
+
+    return TECHNICAL_FOCUS_GROUPS.map((meta) => ({
+      meta,
+      drills: buckets.get(meta.id) || [],
+    })).filter((section) => section.drills.length > 0);
+  }, [drills, viewMode]);
+
   if (drills.length === 0) {
     return (
       <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-12 text-center">
         <BookOpen className="w-10 h-10 text-neutral-600 mx-auto mb-3" />
         <h3 className="text-base font-bold text-white mb-1">No drills match your filter criteria</h3>
         <p className="text-xs text-neutral-400 max-w-md mx-auto">
-          Try resetting your search query, selecting &quot;All Skill Levels&quot;, or broadening the Leinster curriculum skill filter.
+          Try resetting your search query, selecting &quot;All Skill Levels&quot;, or broadening the Technical Focus Group filter.
         </p>
+      </div>
+    );
+  }
+
+  const renderCard = (drill: Drill) => {
+    const subGenre = drill.subGenre || inferDrillTaxonomy(drill).subGenre;
+
+    return (
+      <div
+        key={drill.id}
+        role="button"
+        tabIndex={0}
+        className="group bg-neutral-950 border border-neutral-800 hover:border-red-500 rounded-2xl p-5 flex flex-col justify-between transition-all hover:shadow-lg cursor-pointer active:scale-95 select-none"
+        onClick={() => onSelectDrill(drill)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelectDrill(drill);
+          }
+        }}
+      >
+        <div>
+          {/* Badges */}
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                drill.pathway === 'Foundation'
+                  ? 'bg-neutral-900 text-emerald-300 border border-emerald-800'
+                  : drill.pathway === 'Development'
+                  ? 'bg-neutral-900 text-white border border-neutral-700'
+                  : 'bg-red-600/20 text-red-300 border border-red-500/50'
+              }`}
+            >
+              {drill.pathway}
+            </span>
+
+            <div className="flex items-center gap-3 text-[11px] font-mono-data text-neutral-300">
+              <span className="flex items-center gap-1">
+                <Clock className="w-3 h-3 text-red-500" />
+                {drill.durationMinutes}m
+              </span>
+              <span className="flex items-center gap-1">
+                <Users className="w-3 h-3 text-neutral-400" />
+                {drill.minPlayers}–{drill.maxPlayers}
+              </span>
+            </div>
+          </div>
+
+          {/* Title & Sub-Genre */}
+          <h3 className="text-base font-bold text-white group-hover:text-red-400 transition-colors">
+            {drill.title}
+          </h3>
+          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+            <span className="text-[11px] px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-red-400 font-semibold">
+              {subGenre}
+            </span>
+            {drill.source && (
+              <span
+                className="text-[10px] px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-neutral-300 font-medium inline-flex items-center gap-1"
+                title={`Verified Source: ${drill.source.organization} — ${drill.source.referenceTitle}`}
+              >
+                <ShieldCheck className="w-3 h-3 text-emerald-500 shrink-0" />
+                <span className="truncate max-w-[140px]">{drill.source.organization}</span>
+              </span>
+            )}
+          </div>
+
+          {/* Pitch Diagram */}
+          {drill.diagramElements && (
+            <div className="mt-3 relative group/diag">
+              <TacticalDiagram
+                elements={drill.diagramElements}
+                height={160}
+                title={`${drill.title}`}
+              />
+            </div>
+          )}
+
+          {/* Short setup */}
+          <p className="text-xs text-neutral-300 mt-3 line-clamp-2 leading-relaxed">
+            {drill.setup}
+          </p>
+        </div>
+
+        {/* Card footer */}
+        <div className="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAnimateDrill(drill);
+              }}
+              className="text-neutral-400 hover:text-white font-medium flex items-center gap-1 text-[11px]"
+            >
+              <Play className="w-3 h-3 fill-current text-red-500" />
+              <span>Animate</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditDiagram(drill);
+              }}
+              className="text-neutral-400 hover:text-white font-medium flex items-center gap-1 text-[11px]"
+            >
+              <Edit2 className="w-3 h-3 text-neutral-400" />
+              <span>Edit</span>
+            </button>
+          </div>
+          <span className="text-red-400 hover:text-red-300 font-bold group-hover:underline flex items-center gap-1">
+            View Details <ChevronRight className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  if (viewMode === 'grouped') {
+    return (
+      <div className="space-y-8">
+        {groupedSections.map(({ meta, drills: sectionDrills }) => (
+          <section key={meta.id} className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-black border border-neutral-800 px-4 py-3 rounded-2xl">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-red-500" />
+                  <h2 className="text-base font-bold text-white tracking-tight">{meta.label}</h2>
+                  <span className="text-[11px] font-mono-data px-2 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 text-neutral-300">
+                    {sectionDrills.length} {sectionDrills.length === 1 ? 'drill' : 'drills'}
+                  </span>
+                </div>
+                <p className="text-xs text-neutral-400 mt-0.5">{meta.description}</p>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {meta.subGenres.map((sg) => {
+                  const hasDrill = sectionDrills.some(
+                    (d) => (d.subGenre || inferDrillTaxonomy(d).subGenre) === sg
+                  );
+                  if (!hasDrill) return null;
+                  return (
+                    <span
+                      key={sg}
+                      className="text-[10px] px-2 py-0.5 rounded-md bg-neutral-900 border border-neutral-800 text-neutral-300"
+                    >
+                      {sg}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {sectionDrills.map(renderCard)}
+            </div>
+          </section>
+        ))}
       </div>
     );
   }
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-      {drills.map((drill) => (
-        <div
-          key={drill.id}
-          role="button"
-          tabIndex={0}
-          className="group bg-neutral-950 border border-neutral-800 hover:border-red-500 rounded-2xl p-5 flex flex-col justify-between transition-all hover:shadow-lg cursor-pointer active:scale-95 select-none"
-          onClick={() => onSelectDrill(drill)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onSelectDrill(drill);
-            }
-          }}
-        >
-          <div>
-            {/* Badges */}
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  drill.pathway === 'Foundation'
-                    ? 'bg-neutral-900 text-emerald-300 border border-emerald-800'
-                    : drill.pathway === 'Development'
-                    ? 'bg-neutral-900 text-white border border-neutral-700'
-                    : 'bg-red-600/20 text-red-300 border border-red-500/50'
-                }`}
-              >
-                {drill.pathway}
-              </span>
-
-              <div className="flex items-center gap-3 text-[11px] font-mono-data text-neutral-300">
-                <span className="flex items-center gap-1">
-                  <Clock className="w-3 h-3 text-red-500" />
-                  {drill.durationMinutes}m
-                </span>
-                <span className="flex items-center gap-1">
-                  <Users className="w-3 h-3 text-neutral-400" />
-                  {drill.minPlayers}–{drill.maxPlayers}
-                </span>
-              </div>
-            </div>
-
-            {/* Title & Skill */}
-            <h3 className="text-base font-bold text-white group-hover:text-red-400 transition-colors">
-              {drill.title}
-            </h3>
-            <p className="text-xs text-red-400 font-semibold mt-0.5">{drill.skill}</p>
-
-            {/* Pitch Diagram */}
-            {drill.diagramElements && (
-              <div className="mt-3 relative group/diag">
-                <TacticalDiagram
-                  elements={drill.diagramElements}
-                  height={160}
-                  title={`${drill.title}`}
-                />
-                <div className="absolute top-2 right-2 flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAnimateDrill(drill);
-                    }}
-                    className="px-2.5 py-1 text-[11px] font-bold bg-black/90 hover:bg-red-950 text-white border border-neutral-750 hover:border-red-500 rounded-lg shadow-md flex items-center gap-1.5 transition-all opacity-90 hover:opacity-100"
-                    title="Watch animated drill walkthrough"
-                  >
-                    <Play className="w-3 h-3 fill-current text-red-400" />
-                    <span>Animate</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditDiagram(drill);
-                    }}
-                    className="px-2.5 py-1 text-[11px] font-bold bg-black/90 hover:bg-red-950 text-white border border-neutral-750 hover:border-red-500 rounded-lg shadow-md flex items-center gap-1.5 transition-all opacity-90 hover:opacity-100"
-                    title="Open interactive tactical whiteboard"
-                  >
-                    <Edit2 className="w-3 h-3 text-red-400" />
-                    <span>Edit</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Short setup */}
-            <p className="text-xs text-neutral-300 mt-3 line-clamp-2 leading-relaxed">
-              {drill.setup}
-            </p>
-          </div>
-
-          {/* Card footer */}
-          <div className="mt-4 pt-3 border-t border-neutral-800 flex items-center justify-between text-xs text-neutral-400">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onAnimateDrill(drill);
-                }}
-                className="text-neutral-400 hover:text-white font-medium flex items-center gap-1 text-[11px]"
-              >
-                <Play className="w-3 h-3 fill-current text-red-500" />
-                <span>Animate</span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onEditDiagram(drill);
-                }}
-                className="text-neutral-400 hover:text-white font-medium flex items-center gap-1 text-[11px]"
-              >
-                <Edit2 className="w-3 h-3 text-neutral-400" />
-                <span>Edit</span>
-              </button>
-            </div>
-            <span className="text-red-400 hover:text-red-300 font-bold group-hover:underline flex items-center gap-1">
-              View Details <ChevronRight className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </div>
-      ))}
+      {drills.map(renderCard)}
     </div>
   );
 };

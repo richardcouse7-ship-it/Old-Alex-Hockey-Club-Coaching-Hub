@@ -19,6 +19,7 @@ import {
 import { Coach, CoachAvailability, Drill, PitchSector, SessionSlot } from '../../types';
 import { ExportService } from '../../services/exportService';
 import { useAppStore } from '../../store';
+import { formatISODateLocal } from '../../utils/dateUtils';
 
 interface SundayMorningQuickActionsProps {
   selectedDate: string;
@@ -52,7 +53,7 @@ export const SundayMorningQuickActions: React.FC<SundayMorningQuickActionsProps>
   const [copiedAlert, setCopiedAlert] = useState(false);
   const whatsAppGroups = useAppStore((s) => s.whatsAppGroups);
 
-  const formattedDate = new Date(selectedDate).toLocaleDateString('en-IE', {
+  const formattedDate = formatISODateLocal(selectedDate, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

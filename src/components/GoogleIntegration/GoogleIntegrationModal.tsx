@@ -16,14 +16,23 @@ import {
   ShieldCheck,
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
 } from 'lucide-react';
 import {
   GoogleIntegrationService,
   AUTHORIZED_DIRECTOR_EMAIL,
   DRIVE_FOLDER_NAME,
 } from '../../services/googleIntegrationService';
+import { GoogleSheetSyncService } from '../../services/googleSheetSyncService';
+import {
+  getSyncStatus,
+  pushVaultToDrive,
+  pullVaultFromDrive,
+  checkRemoteBackupConflict,
+  setAutoBackupEnabled,
+} from '../../services/googleDriveSyncManager';
 import { useAppStore } from '../../store';
-import { GoogleAuthStatus, GoogleDriveBackupFile, HubBackupData } from '../../types';
+import { GoogleAuthStatus, GoogleDriveBackupFile } from '../../types';
 
 interface GoogleIntegrationModalProps {
   isOpen: boolean;
@@ -52,13 +61,50 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
   const [lastBackupSuccess, setLastBackupSuccess] = useState<string | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [isClientIdMissing, setIsClientIdMissing] = useState(false);
+  const [isSyncingSheet, setIsSyncingSheet] = useState(false);
+  const [directorEmailInput, setDirectorEmailInput] = useState<string>(() =>
+    GoogleIntegrationService.getDirectorEmail()
+  );
+  const [sheetUrlInput, setSheetUrlInput] = useState<string>(() =>
+    GoogleSheetSyncService.getLinkedSheetUrl()
+  );
+  const [lastSheetSyncSuccess, setLastSheetSyncSuccess] = useState<string | null>(() =>
+    GoogleSheetSyncService.getLastSyncTimestamp()
+  );
+  const [syncStatus, setSyncStatus] = useState(() => getSyncStatus());
+  const slotsCount = useAppStore((s) => s.slots.length);
+  const coachesCount = useAppStore((s) => s.coaches.length);
+  const drillsCount = useAppStore((s) => s.drills.length);
+  const fixturesCount = useAppStore((s) => s.fixtures.length);
+  const playersCount = useAppStore((s) => s.players.length);
   const clientIdInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSyncGoogleSheetFixtures = async () => {
+    setIsSyncingSheet(true);
+    try {
+      if (sheetUrlInput.trim()) {
+        GoogleSheetSyncService.setLinkedSheetUrl(sheetUrlInput.trim());
+      }
+      const summary = await GoogleSheetSyncService.syncToStore(sheetUrlInput);
+      setLastSheetSyncSuccess(summary.timestamp);
+      showToast(
+        `Synced ${summary.importedCount + summary.updatedCount} Inter fixtures from Google Sheets! (Inter A–E)`
+      );
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Google Sheet sync failed.');
+    } finally {
+      setIsSyncingSheet(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
       const current = GoogleIntegrationService.getAuthStatus();
       setAuthStatus(current);
       setClientIdInput(GoogleIntegrationService.getClientId());
+      setDirectorEmailInput(GoogleIntegrationService.getDirectorEmail());
+      setSheetUrlInput(GoogleSheetSyncService.getLinkedSheetUrl());
+      setSyncStatus(getSyncStatus());
       setConnectError(null);
       setIsClientIdMissing(false);
       if (current.isSignedIn) {
@@ -101,7 +147,7 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
     try {
       const status = await GoogleIntegrationService.requestToken();
       setAuthStatus(status);
-      showToast(`Connected as ${status.userEmail || AUTHORIZED_DIRECTOR_EMAIL}!`);
+      showToast(`Connected as ${status.userEmail || configuredDirectorEmail || 'Google account'}!`);
       loadDriveBackups();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google authorization failed.';
@@ -140,25 +186,9 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
     }
     setIsBackingUp(true);
     try {
-      const state = useAppStore.getState();
-      const fullVault: HubBackupData = {
-        version: '2.0.0',
-        exportedAt: new Date().toISOString(),
-        director: 'Richard Couse',
-        slots: state.slots,
-        drills: state.drills,
-        coaches: state.coaches,
-        availability: state.availability,
-        sectorGear: state.sectorGear,
-        firstAid: state.firstAid,
-        fixtures: state.fixtures,
-        players: state.players,
-        whatsAppGroups: state.whatsAppGroups,
-        checklist: state.checklist,
-        blitzTournaments: state.blitzTournaments,
-      };
-      const uploaded = await GoogleIntegrationService.backupVaultToDrive(fullVault);
+      const uploaded = await pushVaultToDrive();
       setLastBackupSuccess(uploaded.name);
+      setSyncStatus(getSyncStatus());
       showToast(`Vault successfully backed up to Google Drive folder "${DRIVE_FOLDER_NAME}"!`);
       loadDriveBackups();
     } catch (err) {
@@ -169,12 +199,17 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
   };
 
   const handleRestoreFromDrive = async (file: GoogleDriveBackupFile) => {
-    if (!window.confirm(`Restore entire Hub vault from "${file.name}"? This will update your local schedule and coaching data.`)) {
+    const conflict = await checkRemoteBackupConflict();
+    const confirmMsg = conflict.hasConflict
+      ? `Warning: ${conflict.reason}\n\nRestore entire Hub vault from "${file.name}"?`
+      : `Restore entire Hub vault from "${file.name}"? This will update your local schedule and coaching data.`;
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     try {
-      const data = await GoogleIntegrationService.downloadBackupContent(file.id);
+      const data = await pullVaultFromDrive(file.id);
       if (onRestoreFromBackup) onRestoreFromBackup(data);
+      setSyncStatus(getSyncStatus());
       showToast('Hub successfully restored from Google Drive!');
       onClose();
     } catch (err) {
@@ -182,18 +217,31 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
     }
   };
 
+  const configuredDirectorEmail = directorEmailInput.trim() || GoogleIntegrationService.getDirectorEmail();
+
+  const handleSaveDirectorEmail = () => {
+    GoogleIntegrationService.setDirectorEmail(directorEmailInput);
+    setAuthStatus(GoogleIntegrationService.getAuthStatus());
+    showToast(
+      directorEmailInput.trim()
+        ? `Director email updated to ${directorEmailInput.trim()}`
+        : 'Cleared saved Director email.'
+    );
+  };
+
   const handleTestGmailCompose = () => {
     GoogleIntegrationService.openDirectGmail({
-      to: AUTHORIZED_DIRECTOR_EMAIL,
+      to: configuredDirectorEmail || undefined,
       subject: 'Old Alex Coaching Hub — Test Message',
-      body: 'Hi Richard,\n\nYour Old Alex Coaching Hub Gmail integration is active and running at Milltown.\n\nWarm regards,\nDirector of Coaching',
+      body: 'Hi,\n\nYour Old Alex Coaching Hub Gmail integration is active and running at Milltown.\n\nWarm regards,\nDirector of Coaching',
     });
     showToast('Launched Gmail Web compose window!');
   };
 
   const isDirector =
+    !configuredDirectorEmail ||
     !authStatus.userEmail ||
-    authStatus.userEmail.toLowerCase() === AUTHORIZED_DIRECTOR_EMAIL.toLowerCase();
+    authStatus.userEmail.toLowerCase() === configuredDirectorEmail.toLowerCase();
 
   return (
     <div
@@ -223,7 +271,7 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Dedicated Gmail & Google Drive integration for Richard Couse ({AUTHORIZED_DIRECTOR_EMAIL})
+                Dedicated Gmail & Google Drive integration{configuredDirectorEmail ? ` (${configuredDirectorEmail})` : ' for Director of Coaching'}
               </p>
             </div>
           </div>
@@ -267,21 +315,30 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-white text-sm">
-                      {authStatus.userName || 'Richard Couse'}
+                      {authStatus.userName || 'Director of Coaching'}
                     </span>
-                    {authStatus.isSignedIn && (
+                    {authStatus.isSignedIn ? (
                       <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-mono flex items-center gap-1">
-                        <Check className="w-3 h-3 text-emerald-400" /> Active Sync
+                        <Check className="w-3 h-3 text-emerald-400" /> Connected
+                      </span>
+                    ) : (
+                      <span className="text-[10px] bg-amber-950/70 text-amber-300 border border-amber-700/70 px-2 py-0.5 rounded-full font-mono">
+                        Not Connected — Local Only
+                      </span>
+                    )}
+                    {syncStatus.hasUnsavedLocalChanges && (
+                      <span className="text-[10px] bg-red-950/70 text-red-300 border border-red-800/70 px-2 py-0.5 rounded-full font-mono">
+                        Unsaved local changes
                       </span>
                     )}
                   </div>
                   <p className="text-neutral-400 mt-0.5 font-mono">
-                    {authStatus.userEmail || AUTHORIZED_DIRECTOR_EMAIL}
+                    {authStatus.userEmail || configuredDirectorEmail || 'No Director email configured yet'}
                   </p>
-                  {!isDirector && (
+                  {!isDirector && configuredDirectorEmail && (
                     <p className="text-[11px] text-amber-400 flex items-center gap-1 mt-1">
                       <AlertTriangle className="w-3.5 h-3.5" />
-                      Notice: Authorized specifically for {AUTHORIZED_DIRECTOR_EMAIL}.
+                      Notice: Authorized specifically for {configuredDirectorEmail}.
                     </p>
                   )}
                 </div>
@@ -333,8 +390,81 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
             )}
           </div>
 
-          {/* Quick Dual Features: Drive Backups + Gmail Actions */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Quick Features: Sheets Sync + Drive Backups + Gmail Actions */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* Google Sheets Fixtures Sync Card */}
+            <div className="p-5 bg-neutral-950 border border-neutral-800 rounded-2xl flex flex-col justify-between space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-white font-bold">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                    <span>Google Sheets Fixtures</span>
+                  </div>
+                  <span className="text-[10px] bg-emerald-950 border border-emerald-800 text-emerald-300 px-2 py-0.5 rounded font-mono font-bold">
+                    {fixturesCount} Fixtures Loaded
+                  </span>
+                </div>
+                <p className="text-neutral-400 leading-relaxed">
+                  Syncs Leinster match dates, venues, and pushbacks from your linked Google Sheet into the Hub store with change alerts.
+                </p>
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[10px] text-neutral-400 font-semibold flex items-center justify-between">
+                    <span>Linked Sheet URL:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSheetUrlInput(GoogleSheetSyncService.getLinkedSheetUrl())}
+                      className="text-emerald-400 hover:text-emerald-300 underline cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={sheetUrlInput}
+                    onChange={(e) => setSheetUrlInput(e.target.value)}
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className="w-full px-2.5 py-1.5 bg-neutral-900 border border-neutral-750 focus:border-emerald-500 rounded-lg font-mono text-[11px] text-white outline-none"
+                  />
+                </div>
+                {lastSheetSyncSuccess && (
+                  <p className="text-emerald-400 font-mono text-[11px] flex items-center gap-1.5 bg-emerald-950/40 p-2 rounded-lg border border-emerald-800/40">
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    Synced: {new Date(lastSheetSyncSuccess).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-neutral-850">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSyncGoogleSheetFixtures}
+                    disabled={isSyncingSheet}
+                    className="flex-1 py-2.5 px-3 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-2 shadow-md transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
+                  >
+                    {isSyncingSheet ? (
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="w-4 h-4" />
+                    )}
+                    <span>{isSyncingSheet ? 'Syncing...' : 'Sync Fixtures Now'}</span>
+                  </button>
+                  <a
+                    href={sheetUrlInput || GoogleSheetSyncService.getLinkedSheetUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-2.5 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-neutral-300 hover:text-white border border-neutral-800 transition-all flex items-center justify-center cursor-pointer"
+                    title="Open sheet in Google Sheets"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
+                <p className="text-[10px] text-neutral-500 text-center">
+                  Live cloud sync without leaving the Coaching Hub.
+                </p>
+              </div>
+            </div>
+
             {/* Google Drive Vault Card */}
             <div className="p-5 bg-neutral-950 border border-neutral-800 rounded-2xl flex flex-col justify-between space-y-4">
               <div className="space-y-2">
@@ -348,8 +478,25 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
                   </span>
                 </div>
                 <p className="text-neutral-400 leading-relaxed">
-                  Automatically backs up your 15-squad schedule, 31 coaches, tactical drills, and fixtures to your personal Google Drive folder.
+                  Backs up your live browser store ({slotsCount} sessions, {coachesCount} coaches, {drillsCount} drills, {fixturesCount} fixtures, {playersCount} players) to your Google Drive folder.
                 </p>
+                {syncStatus.lastDriveBackupAt && (
+                  <p className="text-[10px] text-neutral-300 font-mono">
+                    Last Drive backup: {new Date(syncStatus.lastDriveBackupAt).toLocaleString('en-IE')}
+                  </p>
+                )}
+                <label className="flex items-center gap-2 text-[11px] text-neutral-300 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={syncStatus.autoBackupEnabled}
+                    onChange={(e) => {
+                      setAutoBackupEnabled(e.target.checked);
+                      setSyncStatus(getSyncStatus());
+                    }}
+                    className="rounded accent-emerald-600"
+                  />
+                  <span>Remind / flag auto-backup when local changes exist</span>
+                </label>
                 {lastBackupSuccess && (
                   <p className="text-emerald-400 font-mono text-[11px] flex items-center gap-1.5 bg-emerald-950/40 p-2 rounded-lg border border-emerald-800/40">
                     <Check className="w-3.5 h-3.5 shrink-0" />
@@ -516,6 +663,23 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2">
               <input
+                type="email"
+                value={directorEmailInput}
+                onChange={(e) => setDirectorEmailInput(e.target.value)}
+                placeholder="Director email (e.g. director@oldalex.ie) — stored locally"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-neutral-900 border border-neutral-750 focus:border-red-500 text-white placeholder-neutral-500 font-mono text-xs focus:outline-none transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleSaveDirectorEmail}
+                className="px-4 py-2.5 text-xs font-bold rounded-xl bg-neutral-850 hover:bg-neutral-800 text-white border border-neutral-700 shrink-0 cursor-pointer"
+              >
+                Save Email
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+              <input
                 ref={clientIdInputRef}
                 type="text"
                 value={clientIdInput}
@@ -566,7 +730,7 @@ export const GoogleIntegrationModal: React.FC<GoogleIntegrationModalProps> = ({
                     >
                       Google Cloud Console Credentials Page
                     </a>{' '}
-                    logged in as <span className="text-white font-mono">{AUTHORIZED_DIRECTOR_EMAIL}</span>.
+                    logged in with <span className="text-white font-mono">{configuredDirectorEmail || 'your Google account'}</span>.
                   </li>
                   <li>Click <strong>+ CREATE CREDENTIALS</strong> ➔ <strong>OAuth client ID</strong>.</li>
                   <li>Select Application type: <strong>Web application</strong>.</li>

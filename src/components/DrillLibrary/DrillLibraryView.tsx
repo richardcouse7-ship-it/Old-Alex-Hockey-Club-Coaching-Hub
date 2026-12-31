@@ -1,10 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { BookOpen, Plus, Play } from 'lucide-react';
-import { AgeGroup, Drill, DrillDiagramElement, Pathway } from '../../types';
+import { AgeGroup, Drill, DrillDiagramElement, Pathway, TechnicalFocusGroup } from '../../types';
 import { TacticalWhiteboard } from '../TacticalBoard/TacticalWhiteboard';
 import { TacticalDrillAnimator } from '../TacticalBoard/TacticalDrillAnimator';
-import { DurationFilter, LEINSTER_CURRICULUM_SKILLS } from './constants';
-import { DrillFilterBar } from './components/DrillFilterBar';
+import { DurationFilter, inferDrillTaxonomy } from './constants';
+import { DrillFilterBar, DrillLibraryViewMode } from './components/DrillFilterBar';
 import { DrillCardGrid } from './components/DrillCardGrid';
 import { DrillDetailDrawer } from './components/DrillDetailDrawer';
 import { DrillEditorModal } from './components/DrillEditorModal';
@@ -24,7 +24,9 @@ export const DrillLibraryView: React.FC<DrillLibraryViewProps> = ({
   const [selectedPathway, setSelectedPathway] = useState<Pathway | 'ALL'>('ALL');
   const [selectedAgeGroup, setSelectedAgeGroup] = useState<AgeGroup | 'ALL'>('ALL');
   const [selectedDuration, setSelectedDuration] = useState<DurationFilter>('ALL');
-  const [selectedSkillFilter, setSelectedSkillFilter] = useState<string>('ALL');
+  const [selectedFocusGroup, setSelectedFocusGroup] = useState<TechnicalFocusGroup | 'ALL'>('ALL');
+  const [selectedSubGenre, setSelectedSubGenre] = useState<string>('ALL');
+  const [viewMode, setViewMode] = useState<DrillLibraryViewMode>('grouped');
   const [selectedDrill, setSelectedDrill] = useState<Drill | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [drillToEdit, setDrillToEdit] = useState<Drill | null>(null);
@@ -34,58 +36,73 @@ export const DrillLibraryView: React.FC<DrillLibraryViewProps> = ({
   const [showTacticalAnimator, setShowTacticalAnimator] = useState(false);
   const [animatorDrill, setAnimatorDrill] = useState<Drill | null>(null);
 
-  const filteredDrills = useMemo(() => {
+  // Base-filtered drills (Pathway, Age, Duration, Search) used for live taxonomy counts
+  const baseFilteredDrills = useMemo(() => {
     return drills.filter((drill) => {
-      // 1. Skill Level / Pathway
       if (selectedPathway !== 'ALL' && drill.pathway !== selectedPathway) return false;
 
-      // 2. Age Group
       if (selectedAgeGroup !== 'ALL') {
         if (!drill.targetAgeGroups || !drill.targetAgeGroups.includes(selectedAgeGroup)) {
           return false;
         }
       }
 
-      // 3. Duration
       if (selectedDuration !== 'ALL') {
         if (selectedDuration === 'short' && drill.durationMinutes > 10) return false;
-        if (selectedDuration === 'standard' && (drill.durationMinutes <= 10 || drill.durationMinutes > 15)) return false;
+        if (selectedDuration === 'standard' && (drill.durationMinutes <= 10 || drill.durationMinutes > 15)) {
+          return false;
+        }
         if (selectedDuration === 'extended' && drill.durationMinutes <= 15) return false;
       }
 
-      // 4. Leinster Curriculum Skill Filter
-      if (selectedSkillFilter !== 'ALL') {
-        const skillObj = LEINSTER_CURRICULUM_SKILLS.find((s) => s.id === selectedSkillFilter);
-        if (skillObj && skillObj.keywords.length > 0) {
-          const textToSearch = `${drill.title} ${drill.skill} ${drill.setup} ${drill.instructions} ${drill.coachingPoints.join(' ')}`.toLowerCase();
-          const matches = skillObj.keywords.some((kw) => textToSearch.includes(kw.toLowerCase()));
-          if (!matches) return false;
-        }
-      }
-
-      // 5. Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const searchable = `${drill.title} ${drill.skill} ${drill.setup} ${drill.instructions} ${drill.coachingPoints.join(' ')} ${drill.targetAgeGroups?.join(' ') || ''}`.toLowerCase();
+        const searchable = `${drill.title} ${drill.skill} ${drill.subGenre || ''} ${drill.source?.organization || ''} ${drill.setup} ${drill.instructions} ${drill.coachingPoints.join(' ')} ${drill.targetAgeGroups?.join(' ') || ''}`.toLowerCase();
         return searchable.includes(q);
       }
       return true;
     });
-  }, [drills, selectedPathway, selectedAgeGroup, selectedDuration, selectedSkillFilter, searchQuery]);
+  }, [drills, selectedPathway, selectedAgeGroup, selectedDuration, searchQuery]);
+
+  const filteredDrills = useMemo(() => {
+    return baseFilteredDrills.filter((drill) => {
+      const resolved =
+        drill.technicalFocusGroup && drill.subGenre
+          ? { technicalFocusGroup: drill.technicalFocusGroup, subGenre: drill.subGenre }
+          : inferDrillTaxonomy(drill);
+
+      if (selectedFocusGroup !== 'ALL' && resolved.technicalFocusGroup !== selectedFocusGroup) {
+        return false;
+      }
+
+      if (selectedSubGenre !== 'ALL' && resolved.subGenre !== selectedSubGenre) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [baseFilteredDrills, selectedFocusGroup, selectedSubGenre]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedPathway !== 'ALL' ||
     selectedAgeGroup !== 'ALL' ||
     selectedDuration !== 'ALL' ||
-    selectedSkillFilter !== 'ALL';
+    selectedFocusGroup !== 'ALL' ||
+    selectedSubGenre !== 'ALL';
+
+  const handleFocusGroupChange = (focusGroup: TechnicalFocusGroup | 'ALL') => {
+    setSelectedFocusGroup(focusGroup);
+    setSelectedSubGenre('ALL');
+  };
 
   const handleResetFilters = () => {
     setSearchQuery('');
     setSelectedPathway('ALL');
     setSelectedAgeGroup('ALL');
     setSelectedDuration('ALL');
-    setSelectedSkillFilter('ALL');
+    setSelectedFocusGroup('ALL');
+    setSelectedSubGenre('ALL');
   };
 
   const handleOpenCreateModal = () => {
@@ -132,14 +149,16 @@ export const DrillLibraryView: React.FC<DrillLibraryViewProps> = ({
               Curated Curriculum
             </span>
             <span className="text-neutral-600">·</span>
-            <span className="text-xs text-neutral-300">95 Total Drill Variations</span>
+            <span className="text-xs text-neutral-300">
+              {drills.length} Verified Hockey Drills
+            </span>
           </div>
           <h1 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2 mt-0.5">
             <BookOpen className="w-6 h-6 text-red-500" />
             <span>Old Alex Drill Library</span>
           </h1>
           <p className="text-xs text-neutral-300 mt-1">
-            Standardized tactical and skill exercises with interactive pitch setups and coaching points.
+            Verified field hockey exercises organized by technical focus group, sub-genre, and coaching source.
           </p>
         </div>
 
@@ -178,18 +197,23 @@ export const DrillLibraryView: React.FC<DrillLibraryViewProps> = ({
         onAgeGroupChange={setSelectedAgeGroup}
         selectedDuration={selectedDuration}
         onDurationChange={setSelectedDuration}
-        selectedSkillFilter={selectedSkillFilter}
-        onSkillFilterChange={setSelectedSkillFilter}
+        selectedFocusGroup={selectedFocusGroup}
+        onFocusGroupChange={handleFocusGroupChange}
+        selectedSubGenre={selectedSubGenre}
+        onSubGenreChange={setSelectedSubGenre}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
         totalDrillsCount={drills.length}
         filteredDrillsCount={filteredDrills.length}
         hasActiveFilters={hasActiveFilters}
         onResetFilters={handleResetFilters}
-        drills={drills}
+        baseFilteredDrills={baseFilteredDrills}
       />
 
-      {/* Drills Grid */}
+      {/* Drills Grid / Grouped Pillars */}
       <DrillCardGrid
         drills={filteredDrills}
+        viewMode={viewMode}
         onSelectDrill={setSelectedDrill}
         onAnimateDrill={(drill) => {
           setAnimatorDrill(drill);

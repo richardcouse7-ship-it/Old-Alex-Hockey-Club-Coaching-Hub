@@ -143,7 +143,7 @@ export const ExportHubModal: React.FC<ExportHubModalProps> = ({
       ? `Sunday Coaching Plan for ${selectedDate}`
       : 'Old Alex Coaching Hub Update';
     GoogleIntegrationService.openDirectGmail({
-      to: AUTHORIZED_DIRECTOR_EMAIL,
+      to: GoogleIntegrationService.getDirectorEmail() || undefined,
       subject: defaultEmail,
       body: 'Please find attached the latest coaching schedule update.',
     });

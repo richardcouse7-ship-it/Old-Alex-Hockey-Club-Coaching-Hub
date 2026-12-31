@@ -281,7 +281,7 @@ export const WhatsAppShareModal: React.FC<WhatsAppShareModalProps> = ({
               onClick={() => {
                 const subject = `[Old Alex HC] ${activeTab.replace('_', ' ').toUpperCase()} - ${selectedDate}`;
                 GoogleIntegrationService.openDirectGmail({
-                  to: AUTHORIZED_DIRECTOR_EMAIL,
+                  to: GoogleIntegrationService.getDirectorEmail() || undefined,
                   subject,
                   body: previewText,
                 });

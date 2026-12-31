@@ -24,7 +24,14 @@ export const PrintExportTab: React.FC<PrintExportTabProps> = ({
   onCloseParentModal,
   showToast,
 }) => {
-  const [selectedPdfSlotId, setSelectedPdfSlotId] = useState<string>(slots[0]?.id || '');
+  const sortedSlots = [...slots].sort((a, b) => {
+    const aSel = a.date === selectedDate ? 0 : 1;
+    const bSel = b.date === selectedDate ? 0 : 1;
+    if (aSel !== bSel) return aSel - bSel;
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    return (a.startTime || a.timeSlot || '').localeCompare(b.startTime || b.timeSlot || '');
+  });
+  const [selectedPdfSlotId, setSelectedPdfSlotId] = useState<string>(sortedSlots[0]?.id || '');
   const [pdfPreviewHtml, setPdfPreviewHtml] = useState<string | null>(null);
   const [customWeeklyNote] = useState<string>('');
 
@@ -131,11 +138,11 @@ export const PrintExportTab: React.FC<PrintExportTabProps> = ({
                 onChange={(e) => setSelectedPdfSlotId(e.target.value)}
                 className="w-full bg-black border border-neutral-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
               >
-                {slots.map((s) => {
+                {sortedSlots.map((s) => {
                   const sec = sectors.find((p) => p.id === s.pitchSectorId);
                   return (
                     <option key={s.id} value={s.id}>
-                      {s.ageGroupId} ({s.timeSlot} · {sec?.code || s.pitchSectorId.toUpperCase()})
+                      {s.date} · {s.timeSlot} · {sec?.code || s.pitchSectorId.toUpperCase()} — {s.ageGroupId}
                     </option>
                   );
                 })}

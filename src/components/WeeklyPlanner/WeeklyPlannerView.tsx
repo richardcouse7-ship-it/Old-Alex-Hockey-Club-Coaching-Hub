@@ -20,6 +20,8 @@ import {
 import { Coach, Drill, MatchFixture, Pathway, PitchSector, SessionSlot } from '../../types';
 import { TacticalDiagram } from '../TacticalBoard/TacticalDiagram';
 import { SundayMasterTemplatesModal } from '../Timetable/SundayMasterTemplatesModal';
+import { useAppStore } from '../../store';
+import { attachDefaultDrillsIfMissing } from '../../utils/coachingIntelligence';
 
 interface WeeklyPlannerViewProps {
   slots: SessionSlot[];
@@ -53,6 +55,24 @@ export const WeeklyPlannerView: React.FC<WeeklyPlannerViewProps> = ({
   const slotsForDate = slots.filter((s) => s.date === selectedDate);
   const awaySlotsForDate = slotsForDate.filter((s) => s.isAway || s.pitchSectorId === 'away');
   const homeSlotsForDate = slotsForDate.filter((s) => !s.isAway && s.pitchSectorId !== 'away');
+  const unplannedTrainingCount = homeSlotsForDate.filter((s) => {
+    const titleLower = (s.sessionTitle || '').toLowerCase();
+    const isMatch =
+      titleLower.includes('match v') ||
+      titleLower.includes('match vs') ||
+      titleLower.includes('home match') ||
+      titleLower.includes('fixture');
+    return !isMatch && (!s.attachedDrillIds || s.attachedDrillIds.length === 0);
+  }).length;
+
+  const handleAutoAttachDrills = () => {
+    const updatedDay = attachDefaultDrillsIfMissing(slotsForDate, drills, 3);
+    const otherSlots = slots.filter((s) => s.date !== selectedDate);
+    useAppStore.getState().setSlots([...otherSlots, ...updatedDay]);
+    useAppStore
+      .getState()
+      .showToast(`Auto-attached curriculum drills to ${unplannedTrainingCount} training session${unplannedTrainingCount === 1 ? '' : 's'}!`);
+  };
 
   // Filter by pathway & venue scope
   const filteredSlots = slotsForDate.filter((s) => {
@@ -116,7 +136,18 @@ export const WeeklyPlannerView: React.FC<WeeklyPlannerViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {unplannedTrainingCount > 0 && (
+            <button
+              type="button"
+              onClick={handleAutoAttachDrills}
+              className="min-h-[44px] px-3.5 py-2 text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white rounded-xl flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+              title="Automatically attach age-appropriate drills to unplanned training sessions on this Sunday"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Auto-Attach Drills ({unplannedTrainingCount})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowTemplatesModal(true)}

@@ -21,7 +21,7 @@ import {
 } from '../../../types';
 import { ExportService, HubBackupData } from '../../../services/exportService';
 import {
-  AUTHORIZED_DIRECTOR_EMAIL,
+  GoogleIntegrationService,
   DRIVE_FOLDER_NAME,
 } from '../../../services/googleIntegrationService';
 import { useAppStore } from '../../../store';
@@ -74,6 +74,11 @@ export const BackupRestoreTab: React.FC<BackupRestoreTabProps> = ({
       firstAid,
       fixtures,
       players: state.players,
+      attendance: state.attendance,
+      customSundayTemplates: state.customSundayTemplates,
+      eapConfig: state.eapConfig,
+      kitInventory: state.kitInventory,
+      curriculumProgress: state.curriculumProgress,
       whatsAppGroups: state.whatsAppGroups,
       checklist: state.checklist,
       blitzTournaments: state.blitzTournaments,
@@ -108,7 +113,7 @@ export const BackupRestoreTab: React.FC<BackupRestoreTabProps> = ({
   };
 
   const handlePurgePlaceholdersAndReset = () => {
-    if (window.confirm('Purge all leftover placeholder records and restore the official Old Alex 15-squad master schedule with 31 coaches?')) {
+    if (window.confirm(`Purge all leftover placeholder records and restore the official Old Alex master schedule (${coaches.length} coaches)?`)) {
       if (onResetToOfficialMaster) {
         onResetToOfficialMaster();
       }
@@ -153,7 +158,7 @@ export const BackupRestoreTab: React.FC<BackupRestoreTabProps> = ({
               : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-750'
           }`}
         >
-          {alwaysUnlocked ? 'Unlocked (Active)' : 'Require PIN 1893'}
+          {alwaysUnlocked ? 'Unlocked (Active)' : 'PIN Protected'}
         </button>
       </div>
 
@@ -171,7 +176,7 @@ export const BackupRestoreTab: React.FC<BackupRestoreTabProps> = ({
           </span>
         </div>
         <p className="text-xs text-neutral-400 leading-relaxed">
-          Save your entire coaching database (15 squads, 31 coaches, tactical drills, fixtures) directly to your personal Google Drive for {AUTHORIZED_DIRECTOR_EMAIL}.
+          Save your entire coaching database ({slots.length} sessions, {coaches.length} coaches, {drills.length} drills, {fixtures.length} fixtures) directly to your personal Google Drive{GoogleIntegrationService.getDirectorEmail() ? ` for ${GoogleIntegrationService.getDirectorEmail()}` : ''}.
         </p>
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           {onBackupToGoogleDrive && (

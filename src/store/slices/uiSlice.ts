@@ -1,7 +1,6 @@
 import { AppSliceCreator, UiSlice, ActiveModalType } from '../types';
 import { persistenceAdapter } from '../persistence/LocalStoragePersistenceAdapter';
 import { NotificationService } from '../../services/notificationService';
-import { AppNotification } from '../../types';
 
 export const createUiSlice: AppSliceCreator<UiSlice> = (set, get) => ({
   selectedSlotId: null,
@@ -44,7 +43,7 @@ export const createUiSlice: AppSliceCreator<UiSlice> = (set, get) => ({
     const newNotif = NotificationService.triggerNotification(title, message, type, slotId);
     const next = [newNotif, ...get().notifications];
     set({ notifications: next });
-    persistenceAdapter.saveKey('notifications' as any, next);
+    persistenceAdapter.saveKey('notifications', next);
   },
 
   markNotificationAsRead: (notificationId: string) => {
@@ -52,16 +51,17 @@ export const createUiSlice: AppSliceCreator<UiSlice> = (set, get) => ({
       n.id === notificationId ? { ...n, read: true } : n
     );
     set({ notifications: updated });
-    NotificationService.saveNotifications(updated);
+    persistenceAdapter.saveKey('notifications', updated);
   },
 
   markAllNotificationsRead: () => {
-    const updated = NotificationService.markAllAsRead();
+    const updated = get().notifications.map((n) => ({ ...n, read: true }));
     set({ notifications: updated });
+    persistenceAdapter.saveKey('notifications', updated);
   },
 
   clearAllNotifications: () => {
-    NotificationService.clearAll();
     set({ notifications: [] });
+    persistenceAdapter.saveKey('notifications', []);
   },
 });

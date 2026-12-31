@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Clock, Volume2, VolumeX, Maximize2, Minimize2, X, Radio } from 'lucide-react';
 import { PitchSector, SessionSlot } from '../../types';
+import { isAwaySession } from '../../utils/awayFixtureUtils';
 
 export interface CompanionHeaderProps {
   slot: SessionSlot | null;
@@ -27,6 +28,32 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
   onToggleFullscreen,
   onClose,
 }) => {
+  const [stripScope, setStripScope] = useState<'wave' | 'day'>('day');
+
+  // Filter strictly to non-away slots on the active session's date, deduplicated by id and sorted
+  const filteredSectorSlots = useMemo(() => {
+    const nonAway = allSlots.filter((s) => !isAwaySession(s));
+    const dateFiltered = slot?.date
+      ? nonAway.filter((s) => s.date === slot.date)
+      : nonAway;
+    const seen = new Set<string>();
+    const deduped: SessionSlot[] = [];
+    for (const s of dateFiltered) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      deduped.push(s);
+    }
+    const waveFiltered =
+      stripScope === 'wave' && slot?.timeSlot
+        ? deduped.filter((s) => s.timeSlot === slot.timeSlot)
+        : deduped;
+    return waveFiltered.sort((a, b) => {
+      const tA = (a.startTime || a.timeSlot || '').localeCompare(b.startTime || b.timeSlot || '');
+      if (tA !== 0) return tA;
+      return (a.pitchSectorId || '').localeCompare(b.pitchSectorId || '');
+    });
+  }, [allSlots, slot?.date, slot?.timeSlot, stripScope]);
+
   return (
     <>
       {/* Top Header Bar */}
@@ -92,14 +119,36 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
         </div>
       </div>
 
-      {/* Pitch Sector Switcher Bar (Quickly jump between P1N, P1S, P2N, P2S on turf) */}
-      {allSlots.length > 0 && onSelectSlot && (
+      {/* Pitch Sector Switcher Bar (Non-away slots for selected date, deduped & sorted) */}
+      {filteredSectorSlots.length > 0 && onSelectSlot && (
         <div className="px-4 py-2.5 bg-neutral-900/60 border-b border-neutral-850 flex items-center gap-2 overflow-x-auto">
           <span className="text-[11px] font-mono-data uppercase tracking-wider text-neutral-400 shrink-0 flex items-center gap-1">
             <Radio className="w-3.5 h-3.5 text-red-500" />
             <span>Sectors:</span>
           </span>
-          {allSlots.map((s) => {
+          {slot?.timeSlot && (
+            <div className="flex items-center bg-black border border-neutral-800 rounded-lg p-0.5 shrink-0 text-[10px]">
+              <button
+                type="button"
+                onClick={() => setStripScope('wave')}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  stripScope === 'wave' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                Wave
+              </button>
+              <button
+                type="button"
+                onClick={() => setStripScope('day')}
+                className={`px-2 py-1 rounded font-bold cursor-pointer ${
+                  stripScope === 'day' ? 'bg-neutral-800 text-white' : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                All Day
+              </button>
+            </div>
+          )}
+          {filteredSectorSlots.map((s) => {
             const sec = allSectors.find((p) => p.id === s.pitchSectorId);
             const isSelected = slot?.id === s.id;
             return (
@@ -107,14 +156,21 @@ export const CompanionHeader: React.FC<CompanionHeaderProps> = ({
                 key={s.id}
                 type="button"
                 onClick={() => onSelectSlot(s)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
                   isSelected
                     ? 'bg-red-600 text-white border-red-500 shadow-md shadow-red-600/20'
                     : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
                 }`}
               >
-                <span className="font-mono-data font-bold">{sec?.code || 'P'}</span>
-                <span className="ml-1.5 opacity-90">{s.ageGroupId}</span>
+                <span className="font-mono-data font-bold">
+                  {sec?.code || s.pitchSectorId.toUpperCase()}
+                </span>
+                <span className="mx-1 opacity-60">·</span>
+                <span className="font-mono-data text-[11px] opacity-90">
+                  {s.startTime || s.timeSlot}
+                </span>
+                <span className="mx-1 opacity-60">·</span>
+                <span className="opacity-95">{s.ageGroupId}</span>
               </button>
             );
           })}

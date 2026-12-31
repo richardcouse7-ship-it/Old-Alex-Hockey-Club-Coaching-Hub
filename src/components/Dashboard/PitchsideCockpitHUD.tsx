@@ -107,13 +107,13 @@ export const PitchsideCockpitHUD: React.FC<PitchsideCockpitHUDProps> = ({
     }
   };
 
-  // Filter slots for selected date
+  // Canonical selected-Sunday dataset (no cross-date or demo fallback)
   const dateSlots = slots.filter((s) => s.date === selectedDate);
-  const effectiveSlots = dateSlots.length > 0 ? dateSlots : slots;
+  const hasSessionsForDate = dateSlots.length > 0;
 
-  // Resolve Milltown waves & Away isolation
-  const waveResult = resolvePitchWaves(slots, currentMinutes, effectiveSlots);
-  const awayResult = resolveAwayWave(effectiveSlots, currentMinutes);
+  // Resolve Milltown waves & Away isolation strictly from selectedDate
+  const waveResult = resolvePitchWaves(slots, currentMinutes, dateSlots);
+  const awayResult = resolveAwayWave(dateSlots, currentMinutes);
 
   // Helper formatting for minutes to "HH:MM"
   const formatMinutesToTime = (totalMinutes: number): string => {
@@ -299,6 +299,30 @@ export const PitchsideCockpitHUD: React.FC<PitchsideCockpitHUDProps> = ({
       </div>
 
       <div className="p-4 sm:p-6 space-y-6">
+        {!hasSessionsForDate ? (
+          <div className="p-8 sm:p-10 rounded-2xl bg-black/70 border border-dashed border-neutral-800 text-center space-y-3">
+            <Calendar className="w-8 h-8 text-neutral-500 mx-auto" />
+            <div>
+              <h3 className="text-base font-bold text-white">
+                No Sessions Scheduled for {selectedDate}
+              </h3>
+              <p className="text-xs text-neutral-400 max-w-md mx-auto mt-1">
+                Dashboard, Timetable, and Alerts all read from the same canonical Sunday dataset. Switch to a scheduled Sunday or apply a blueprint to populate Milltown pitches.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('timetable')}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
+              >
+                <Calendar className="w-4 h-4" />
+                <span>Open Timetable</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* SECTION 1: NOW ON TURF (Side-by-side Milltown Pitch 1 & Pitch 2 split) */}
         <div>
           <div className="flex items-center justify-between mb-3.5">
@@ -660,6 +684,8 @@ export const PitchsideCockpitHUD: React.FC<PitchsideCockpitHUDProps> = ({
               })}
             </div>
           </div>
+        )}
+        </>
         )}
       </div>
     </div>

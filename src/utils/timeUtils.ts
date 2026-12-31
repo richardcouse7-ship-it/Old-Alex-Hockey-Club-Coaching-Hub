@@ -21,3 +21,54 @@ export function addMinutesToTime(timeStr: string, minutesToAdd: number): string 
 export function calculateEndTime(startTime: string, durationMinutes: number): string {
   return addMinutesToTime(startTime, durationMinutes);
 }
+
+function parseWallClockMinutes(timeStr?: string): number | null {
+  if (!timeStr) return null;
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const mins = Number(match[2]);
+  if (Number.isNaN(hours) || Number.isNaN(mins) || hours > 23 || mins > 59) return null;
+  return hours * 60 + mins;
+}
+
+/**
+ * Computes exact duration in minutes from startTime/endTime or a timeSlot range string
+ * (e.g. "10:45–12:00" -> 75, "12:00–13:00" -> 60, "09:30–11:00" -> 90).
+ */
+export function computeSlotDurationMinutes(
+  input?: { startTime?: string; endTime?: string; timeSlot?: string } | string | null,
+  fallbackMinutes = 75
+): number {
+  if (!input) return fallbackMinutes;
+
+  let startStr = '';
+  let endStr = '';
+
+  if (typeof input === 'string') {
+    const parts = input.split(/[–-]/).map((p) => p.trim());
+    startStr = parts[0] || '';
+    endStr = parts[1] || '';
+  } else {
+    startStr = input.startTime || '';
+    endStr = input.endTime || '';
+    if ((!startStr || !endStr) && input.timeSlot) {
+      const parts = input.timeSlot.split(/[–-]/).map((p) => p.trim());
+      if (!startStr) startStr = parts[0] || '';
+      if (!endStr) endStr = parts[1] || '';
+    }
+  }
+
+  const startMin = parseWallClockMinutes(startStr);
+  const endMin = parseWallClockMinutes(endStr);
+  if (startMin !== null && endMin !== null && endMin > startMin) {
+    return endMin - startMin;
+  }
+
+  return fallbackMinutes;
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  const safe = Math.max(1, Math.round(minutes));
+  return `${safe} min`;
+}

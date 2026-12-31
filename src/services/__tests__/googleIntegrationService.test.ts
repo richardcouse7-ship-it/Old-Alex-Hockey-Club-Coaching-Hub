@@ -29,10 +29,26 @@ describe('GoogleIntegrationService', () => {
     );
   });
 
+  it('persists custom Director email and checks authorization against it', () => {
+    GoogleIntegrationService.setDirectorEmail('  director@oldalex.ie  ');
+    expect(GoogleIntegrationService.getDirectorEmail()).toBe('director@oldalex.ie');
+
+    localStorage.setItem('oldalex_google_access_token', 'mock-token');
+    localStorage.setItem('oldalex_google_expires_at', String(Date.now() + 3600000));
+    localStorage.setItem('oldalex_google_user_profile', JSON.stringify({ email: 'director@oldalex.ie' }));
+    expect(GoogleIntegrationService.isAuthorizedDirector()).toBe(true);
+
+    localStorage.setItem('oldalex_google_user_profile', JSON.stringify({ email: 'other@example.com' }));
+    expect(GoogleIntegrationService.isAuthorizedDirector()).toBe(false);
+  });
+
   it('clears credentials on signOut', () => {
     localStorage.setItem('oldalex_google_access_token', 'mock-token');
     localStorage.setItem('oldalex_google_expires_at', String(Date.now() + 3600000));
-    localStorage.setItem('oldalex_google_user_profile', JSON.stringify({ email: AUTHORIZED_DIRECTOR_EMAIL }));
+    localStorage.setItem(
+      'oldalex_google_user_profile',
+      JSON.stringify({ email: AUTHORIZED_DIRECTOR_EMAIL || 'director@oldalex.ie' })
+    );
 
     expect(GoogleIntegrationService.getAuthStatus().isSignedIn).toBe(true);
 

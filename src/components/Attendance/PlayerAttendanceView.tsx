@@ -18,9 +18,14 @@ import {
   Clock,
   Sparkles,
   Check,
+  Lock,
+  Unlock,
+  Upload,
 } from 'lucide-react';
 import { AgeGroup, AttendanceRecord, Player, SessionSlot } from '../../types';
 import { useAppStore } from '../../store';
+import { parsePlayerRosterCSV } from '../../utils/playerRosterParser';
+import { RETIRED_DEFAULT_PIN, isValidPrivatePin } from '../../store/slices/preferencesSlice';
 
 interface PlayerAttendanceViewProps {
   selectedDate: string;
@@ -55,13 +60,70 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
   const markSquadPresent = useAppStore((s) => s.markSquadPresent);
   const bulkVerifyGear = useAppStore((s) => s.bulkVerifySquadGear);
   const addPlayer = useAppStore((s) => s.addPlayer);
+  const mergePlayers = useAppStore((s) => s.mergePlayers);
   const updatePlayer = useAppStore((s) => s.updatePlayer);
   const deletePlayer = useAppStore((s) => s.deletePlayer);
+  const isDirectorUnlocked = useAppStore((s) => s.isDirectorUnlocked);
+  const directorPin = useAppStore((s) => s.directorPin);
+  const unlockDirector = useAppStore((s) => s.unlockDirector);
+  const lockDirector = useAppStore((s) => s.lockDirector);
+  const setDirectorPin = useAppStore((s) => s.setDirectorPin);
 
-  const [selectedAgeGroup, setSelectedAgeGroup] = useState<AgeGroup | 'all'>('3rd Class');
+  // Item 18: default to All Groups instead of a specific class
+  const [selectedAgeGroup, setSelectedAgeGroup] = useState<AgeGroup | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
+  const [showImportRosterModal, setShowImportRosterModal] = useState(false);
+  const [showWelfarePinModal, setShowWelfarePinModal] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [rosterCsvText, setRosterCsvText] = useState('');
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
+
+  const hasValidPrivatePin = Boolean(directorPin && directorPin !== RETIRED_DEFAULT_PIN);
+
+  const maskPhone = (phone: string): string => {
+    const digits = (phone || '').replace(/\D/g, '');
+    const tail = digits.slice(-4);
+    return tail ? `•••• ••• ${tail}` : 'Hidden';
+  };
+
+  const rosterPreview = useMemo(() => {
+    if (!rosterCsvText.trim()) return null;
+    return parsePlayerRosterCSV(rosterCsvText, players);
+  }, [rosterCsvText, players]);
+
+  const handleWelfareUnlockSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError('');
+    if (!hasValidPrivatePin) {
+      if (!isValidPrivatePin(pinInput)) {
+        setPinError('Choose a private 4–8 digit PIN (default retired PIN is not allowed).');
+        return;
+      }
+      setDirectorPin(pinInput);
+      unlockDirector(pinInput);
+      setPinInput('');
+      setShowWelfarePinModal(false);
+      showToast('Private Director PIN set. Welfare & medical records unlocked.');
+      return;
+    }
+    if (unlockDirector(pinInput)) {
+      setPinInput('');
+      setShowWelfarePinModal(false);
+      showToast('Welfare & contact records unlocked for this session.');
+    } else {
+      setPinError('Incorrect PIN.');
+    }
+  };
+
+  const handleConfirmRosterImport = () => {
+    if (!rosterPreview || rosterPreview.players.length === 0) return;
+    const res = mergePlayers(rosterPreview.players);
+    setRosterCsvText('');
+    setShowImportRosterModal(false);
+    showToast(`Roster imported: +${res.addedCount} added, ${res.updatedCount} updated.`);
+  };
 
   // New player form state
   const [formName, setFormName] = useState('');
@@ -227,11 +289,33 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (isDirectorUnlocked) {
+                lockDirector();
+                showToast('Welfare & contact records locked.');
+              } else {
+                setPinInput('');
+                setPinError('');
+                setShowWelfarePinModal(true);
+              }
+            }}
+            className={`px-3.5 py-2.5 rounded-2xl border font-bold text-xs flex items-center gap-2 transition-all cursor-pointer ${
+              isDirectorUnlocked
+                ? 'bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border-emerald-700/70'
+                : 'bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border-amber-700/70'
+            }`}
+          >
+            {isDirectorUnlocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            <span>{isDirectorUnlocked ? 'Welfare Unlocked (Lock)' : 'Unlock Welfare PIN'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => onOpenEmergencyModal()}
-            className="px-4 py-2.5 rounded-2xl bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/40 font-bold text-xs flex items-center gap-2 shadow-sm transition-all"
+            className="px-4 py-2.5 rounded-2xl bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-500/40 font-bold text-xs flex items-center gap-2 shadow-sm transition-all cursor-pointer"
           >
             <ShieldAlert className="w-4 h-4 text-red-500" />
             <span>Emergency Fast-Dial</span>
@@ -240,10 +324,33 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!isDirectorUnlocked) {
+                setPinInput('');
+                setPinError('');
+                setShowWelfarePinModal(true);
+                return;
+              }
+              setShowImportRosterModal(true);
+            }}
+            className="px-3.5 py-2.5 rounded-2xl bg-neutral-900 hover:bg-neutral-850 text-white border border-neutral-750 font-bold text-xs flex items-center gap-2 transition-all cursor-pointer"
+          >
+            <Upload className="w-4 h-4 text-sky-400" />
+            <span>Import Roster CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!isDirectorUnlocked) {
+                setPinInput('');
+                setPinError('');
+                setShowWelfarePinModal(true);
+                return;
+              }
               resetForm();
               setShowAddPlayerModal(true);
             }}
-            className="px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-red-600/30 transition-all active:scale-95"
+            className="px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-red-600/30 transition-all active:scale-95 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Register Player</span>
@@ -382,11 +489,39 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
         </div>
       </div>
 
+      {/* Player Welfare Privacy Notice */}
+      {!isDirectorUnlocked && (
+        <div className="p-3.5 rounded-2xl bg-amber-950/30 border border-amber-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              <strong>Child Welfare & GDPR Protection:</strong> Phone numbers and medical notes are masked until unlocked with the private Director PIN. Never commit real player data to GitHub.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPinInput('');
+              setPinError('');
+              setShowWelfarePinModal(true);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold shrink-0 cursor-pointer"
+          >
+            {hasValidPrivatePin ? 'Unlock with PIN' : 'Set Private PIN'}
+          </button>
+        </div>
+      )}
+
       {/* Player List Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {filteredPlayers.length === 0 ? (
-          <div className="col-span-2 p-12 text-center text-xs text-neutral-500 bg-neutral-950 border border-neutral-850 rounded-3xl">
-            No players found for {selectedAgeGroup}. Register players above to start roll call.
+          <div className="col-span-2 p-12 text-center text-xs text-neutral-400 bg-neutral-950 border border-neutral-850 rounded-3xl space-y-2">
+            <p className="font-bold text-white text-sm">
+              No players registered {selectedAgeGroup === 'all' ? 'yet' : `for ${selectedAgeGroup}`}.
+            </p>
+            <p className="text-neutral-400 max-w-md mx-auto">
+              Player rosters are intentionally kept out of public seed files. Unlock with your private Director PIN to register players or import your club CSV/TSV roster locally.
+            </p>
           </div>
         ) : (
           filteredPlayers.map((player) => {
@@ -419,7 +554,9 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
                     <p className="text-xs text-neutral-400 flex items-center gap-1">
                       <span>Parent:</span>
                       <strong className="text-neutral-200">{player.parentName}</strong>
-                      <span className="font-mono-data text-neutral-400">({player.parentPhone})</span>
+                      <span className="font-mono-data text-neutral-400">
+                        ({isDirectorUnlocked ? player.parentPhone : maskPhone(player.parentPhone)})
+                      </span>
                     </p>
                   </div>
 
@@ -454,12 +591,20 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
                   </div>
                 </div>
 
-                {/* Medical Note Badge (If Any) */}
+                {/* Medical Note Badge (Gated behind Director PIN) */}
                 {hasMedical && (
                   <div className="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/40 flex items-center gap-2 text-xs text-amber-200">
                     <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
                     <span className="leading-snug">
-                      <strong>Medical Note:</strong> {player.medicalNotes}
+                      {isDirectorUnlocked ? (
+                        <>
+                          <strong>Medical Note:</strong> {player.medicalNotes}
+                        </>
+                      ) : (
+                        <>
+                          <strong>Medical Flag on File</strong> — Unlock Welfare PIN to view details
+                        </>
+                      )}
                     </span>
                   </div>
                 )}
@@ -521,25 +666,42 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
                   </button>
                 </div>
 
-                {/* 1-Tap Call & WhatsApp Links */}
+                {/* 1-Tap Call & WhatsApp Links (Disabled while locked) */}
                 <div className="grid grid-cols-2 gap-2 pt-1">
-                  <a
-                    href={`tel:${player.parentPhone}`}
-                    className="py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-neutral-300 hover:text-white border border-neutral-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5 text-red-500" />
-                    <span>Call Parent</span>
-                  </a>
+                  {isDirectorUnlocked ? (
+                    <>
+                      <a
+                        href={`tel:${player.parentPhone}`}
+                        className="py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-neutral-300 hover:text-white border border-neutral-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <PhoneCall className="w-3.5 h-3.5 text-red-500" />
+                        <span>Call Parent</span>
+                      </a>
 
-                  <a
-                    href={`https://wa.me/${player.parentPhone.replace(/[^0-9]/g, '')}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-neutral-300 hover:text-white border border-neutral-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>WhatsApp Parent</span>
-                  </a>
+                      <a
+                        href={`https://wa.me/${player.parentPhone.replace(/[^0-9]/g, '')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-neutral-300 hover:text-white border border-neutral-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>WhatsApp Parent</span>
+                      </a>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinInput('');
+                        setPinError('');
+                        setShowWelfarePinModal(true);
+                      }}
+                      className="col-span-2 py-2 px-3 rounded-xl bg-neutral-900 hover:bg-neutral-850 text-amber-300 border border-amber-800/50 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Unlock Welfare PIN to Contact Parent</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -624,7 +786,7 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
                 required
                 value={formParentPhone}
                 onChange={(e) => setFormParentPhone(e.target.value)}
-                placeholder="e.g. +353 87 234 5671"
+                placeholder="e.g. +353 87 XXX XXXX"
                 className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-2.5 text-xs text-white focus:outline-none focus:border-red-500 font-mono-data"
               />
             </div>
@@ -658,6 +820,131 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Welfare PIN Gate Modal */}
+      {showWelfarePinModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <form
+            onSubmit={handleWelfareUnlockSubmit}
+            className="bg-black border border-neutral-800 rounded-3xl w-full max-w-sm p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Lock className="w-5 h-5 text-amber-400" />
+                <span>{hasValidPrivatePin ? 'Unlock Welfare Records' : 'Set Private Director PIN'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowWelfarePinModal(false)}
+                className="text-neutral-400 hover:text-white"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-neutral-400">
+              {hasValidPrivatePin
+                ? 'Enter your private Director PIN to reveal guardian phones, medical flags, and roster editing.'
+                : 'No private PIN is configured yet. Create a 4–8 digit PIN to protect child welfare & contact records.'}
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              autoFocus
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder={hasValidPrivatePin ? 'Enter PIN' : 'New 4–8 digit PIN'}
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-sm text-white font-mono-data focus:outline-none focus:border-amber-500"
+            />
+            {pinError && <p className="text-xs text-red-400 font-semibold">{pinError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowWelfarePinModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-neutral-400 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold cursor-pointer"
+              >
+                {hasValidPrivatePin ? 'Unlock' : 'Save PIN & Unlock'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* CSV / TSV Player Roster Import Modal */}
+      {showImportRosterModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-black border border-neutral-800 rounded-3xl w-full max-w-2xl p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                <Upload className="w-5 h-5 text-sky-400" />
+                <span>Import Player Roster (CSV / TSV)</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowImportRosterModal(false)}
+                className="text-neutral-400 hover:text-white"
+              >
+                <XCircle className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-700/60 text-xs text-amber-200">
+              <strong>Privacy Notice:</strong> Imported player/guardian records stay strictly inside this device&apos;s local browser storage (or your private Drive vault). Never upload real personal data to the public GitHub repository.
+            </div>
+            <p className="text-xs text-neutral-400">
+              Columns supported: <span className="font-mono-data text-neutral-200">Name, Age Group, Parent Name, Parent Phone, Emergency Phone, Medical Notes, Membership Status</span>
+            </p>
+            <textarea
+              rows={7}
+              value={rosterCsvText}
+              onChange={(e) => setRosterCsvText(e.target.value)}
+              placeholder="Paste CSV or Google Sheets rows here..."
+              className="w-full bg-neutral-950 border border-neutral-800 rounded-xl p-3 text-xs font-mono text-white focus:outline-none focus:border-sky-500"
+            />
+            {rosterPreview && (
+              <div className="p-3 rounded-xl bg-neutral-950 border border-sky-700/50 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-sky-300">
+                  Preview: {rosterPreview.players.length} valid row(s)
+                </span>
+                <div className="flex gap-2 font-mono-data text-[11px]">
+                  <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300">
+                    +{rosterPreview.addedCount} new
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-sky-950 text-sky-300">
+                    {rosterPreview.updatedCount} updated
+                  </span>
+                  {rosterPreview.skippedCount > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-amber-950 text-amber-300">
+                      {rosterPreview.skippedCount} skipped
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-neutral-800">
+              <button
+                type="button"
+                onClick={() => setShowImportRosterModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-neutral-400 hover:text-white"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!rosterPreview || rosterPreview.players.length === 0}
+                onClick={handleConfirmRosterImport}
+                className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+              >
+                Commit Import
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

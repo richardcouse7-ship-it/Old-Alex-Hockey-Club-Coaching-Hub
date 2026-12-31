@@ -4,13 +4,13 @@ import { EXTENDED_SUNDAY_TEMPLATES } from './extendedSundayTemplates';
 const BASE_SUNDAY_TEMPLATES: SundayMasterTemplate[] = [
   {
     id: 'tpl-official-weekly-master',
-    name: 'Official Club Weekly Schedule (15 Squads)',
+    name: 'Official Club Weekly Schedule (Example Blueprint)',
     badge: 'Current Master Roster',
     pitchCoverage: 'P1N, P1S, P2N, P2S & Pitch 3 + Away Blitzes',
     description:
       'The authentic Old Alex weekly master schedule matching the official club spreadsheet: Inter A-D & Minor A-C Railway fixtures, 1st Years (Sand), 6th Class (Water), 5th Class & 2nd Class Blitzes, Monkstown Away Blitzes, 1st Class & PEN.',
     focusSummary:
-      'All 15 squads synchronized across Milltown turf and away blitz venues with 31 assigned coaches and 12 o\'clock float coverage.',
+      'All squads synchronized across Milltown turf and away blitz venues with assigned coaches and 12 o\'clock float coverage.',
     slots: [
       {
         timeSlot: '09:30–11:00',

@@ -141,12 +141,11 @@ export function segregateTurfSlots(slots: SessionSlot[]): TurfSplit {
 export function resolvePitchWaves(
   slots: SessionSlot[],
   currentTimeMinutes: number,
-  selectedDateSlots: SessionSlot[] = slots
+  selectedDateSlots?: SessionSlot[]
 ): PitchWavesResult {
-  // 1. Filter out Away slots from turf occupancy calculation
-  const homeSlots = (selectedDateSlots.length > 0 ? selectedDateSlots : slots).filter(
-    (slot) => !isAwaySession(slot)
-  );
+  // 1. Strictly use selectedDateSlots when provided (never leak other dates on an empty Sunday)
+  const sourceSlots = selectedDateSlots !== undefined ? selectedDateSlots : slots;
+  const homeSlots = sourceSlots.filter((slot) => !isAwaySession(slot));
 
   if (homeSlots.length === 0) {
     const emptySplit: TurfSplit = { pitch1: [], pitch2: [], other: [] };

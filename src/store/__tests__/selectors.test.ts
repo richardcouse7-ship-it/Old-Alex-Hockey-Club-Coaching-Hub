@@ -5,9 +5,10 @@ import {
   selectUtilization,
   selectSelectedSlot,
   selectUnreadNotificationsCount,
+  computeFixturePitchClashes,
 } from '../selectors';
 import { AppState } from '../types';
-import { Coach, PitchSector, SessionSlot } from '../../types';
+import { Coach, MatchFixture, PitchSector, SessionSlot } from '../../types';
 
 describe('Selector Referential Stability & Calculations', () => {
   const mockSectors: PitchSector[] = [
@@ -181,5 +182,80 @@ describe('Selector Referential Stability & Calculations', () => {
   it('selectUnreadNotificationsCount correctly counts unread notifications', () => {
     const unread = selectUnreadNotificationsCount(baseState as AppState);
     expect(unread).toBe(1);
+  });
+
+  it('scopes conflicts strictly to selectedDate and detects overlapping non-identical time intervals', () => {
+    const overlappingSlot: SessionSlot = {
+      ...slotA,
+      id: 's-overlap',
+      date: '2026-09-13',
+      timeSlot: '10:15–11:30',
+      startTime: '10:15',
+      endTime: '11:30',
+      pitchSectorId: 'P1N', // different casing, same sector
+      assignedCoachIds: ['c-1'], // same coach overlapping 10:15–11:00
+    };
+    const otherSundayUnassigned: SessionSlot = {
+      ...slotDifferentDate,
+      id: 's-other-date-unassigned',
+      date: '2026-09-20',
+      assignedCoachIds: [],
+    };
+
+    const conflicts = selectConflicts({
+      ...baseState,
+      slots: [slotA, overlappingSlot, otherSundayUnassigned],
+      fixtures: [],
+    } as AppState);
+
+    expect(conflicts.some((c) => c.type === 'COACH_DOUBLE_BOOKED')).toBe(true);
+    expect(conflicts.some((c) => c.type === 'PITCH_OVERBOOKED')).toBe(true);
+    // Conflicts on 2026-09-20 must NOT bleed into 2026-09-13
+    expect(conflicts.some((c) => c.slotIds.includes('s-other-date-unassigned'))).toBe(false);
+  });
+
+  it('detects full-pitch Home Match clashes across both halves (P1N & P1S) and strictly excludes Away slots', () => {
+    const homeFullPitchMatch: MatchFixture = {
+      id: 'fix-home-p1',
+      date: '2026-09-13',
+      pushbackTime: '10:00',
+      ageGroupOrTeam: 'Inter A',
+      competition: 'Leinster Div 1',
+      opposition: 'Pembroke',
+      isHome: true,
+      venue: 'Milltown Pitch 1 (Full)',
+      leadCoachOrManager: 'Richard Couse',
+      umpires: [],
+      status: 'Scheduled',
+    };
+
+    const awayTrainingSlot: SessionSlot = {
+      ...slotA,
+      id: 's-away',
+      pitchSectorId: 'away',
+      isAway: true,
+      venueName: 'Wesley College',
+      timeSlot: '10:00–11:15',
+      startTime: '10:00',
+      endTime: '11:15',
+    };
+
+    const pitch2Slot: SessionSlot = {
+      ...slotA,
+      id: 's-p2n',
+      pitchSectorId: 'p2n',
+      timeSlot: '10:00–11:15',
+      startTime: '10:00',
+      endTime: '11:15',
+    };
+
+    const clashes = computeFixturePitchClashes(
+      [homeFullPitchMatch],
+      [slotA, slotB, awayTrainingSlot, pitch2Slot],
+      '2026-09-13'
+    );
+
+    // Must clash with BOTH p1n (slotA) and p1s (slotB), but NOT away or p2n
+    expect(clashes.map((c) => c.conflictingSlot.id).sort()).toEqual(['s-1', 's-2']);
   });
 });

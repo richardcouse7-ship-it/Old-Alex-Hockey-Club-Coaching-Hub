@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LocalStoragePersistenceAdapter } from '../persistence/LocalStoragePersistenceAdapter';
 import { STORAGE_KEYS, safeGetStorage, safeSetStorage } from '../persistence/migration';
-import { INITIAL_SESSION_SLOTS, COACHES } from '../../data/initialData';
+import { INITIAL_SESSION_SLOTS, COACHES, DRILLS } from '../../data/initialData';
+import { dedupeSlots } from '../../utils/dedupeUtils';
+import { normalizeAwaySlot } from '../../utils/awayFixtureUtils';
 
 describe('LocalStoragePersistenceAdapter and Migration Layer', () => {
   let adapter: LocalStoragePersistenceAdapter;
@@ -69,11 +71,14 @@ describe('LocalStoragePersistenceAdapter and Migration Layer', () => {
   describe('Adapter load() Behavior', () => {
     it('loads fallback defaults when localStorage is empty', () => {
       const loaded = adapter.load();
-      expect(loaded.slots).toEqual(INITIAL_SESSION_SLOTS);
+      expect(loaded.slots).toEqual(dedupeSlots(INITIAL_SESSION_SLOTS.map(normalizeAwaySlot)));
       expect(loaded.coaches).toEqual(COACHES);
       expect(loaded.isSunMode).toBe(false);
       expect(loaded.isSidebarCollapsed).toBe(false);
       expect(loaded.isDirectorUnlocked).toBe(false);
+      expect(loaded.directorPin).toBe('');
+      expect(loaded.eapConfig?.aedVerified).toBe(false);
+      expect(loaded.kitInventory?.icePacks).toBe(0);
       expect(loaded.players).toEqual([]);
       expect(loaded.attendance).toEqual({});
     });
@@ -98,15 +103,87 @@ describe('LocalStoragePersistenceAdapter and Migration Layer', () => {
       localStorage.setItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, JSON.stringify(true));
 
       const loaded = adapter.load();
-      expect(loaded.slots).toEqual(testSlots);
+      expect(loaded.slots).toMatchObject(testSlots);
+      expect(loaded.slots?.[0].stableKey).toBeTruthy();
       expect(loaded.isSunMode).toBe(true);
       expect(loaded.isSidebarCollapsed).toBe(true);
     });
 
-    it('recovers gracefully from corrupt non-array slot payload', () => {
+    it('recovers gracefully from corrupt non-array slot and drills payloads', () => {
       localStorage.setItem(STORAGE_KEYS.SLOTS, JSON.stringify({ notAnArray: true }));
+      localStorage.setItem(STORAGE_KEYS.DRILLS, JSON.stringify({ corrupt: 'object' }));
       const loaded = adapter.load();
-      expect(loaded.slots).toEqual(INITIAL_SESSION_SLOTS);
+      expect(loaded.slots).toEqual(dedupeSlots(INITIAL_SESSION_SLOTS.map(normalizeAwaySlot)));
+      expect(Array.isArray(loaded.drills)).toBe(true);
+      expect((loaded.drills || []).length).toBeGreaterThan(0);
+    });
+
+    it('non-destructively backfills taxonomy and verified sources onto legacy persisted drills while preserving edits and custom drills', () => {
+      const legacyDrill1 = {
+        id: 'drill-1',
+        title: 'My Edited Ladder Carry',
+        pathway: 'Foundation',
+        skill: 'Ball Carrying & Agility',
+        durationMinutes: 15,
+        minPlayers: 6,
+        maxPlayers: 18,
+        targetAgeGroups: ['PEN'],
+        setup: 'Custom setup preserved',
+        instructions: 'Custom instructions preserved',
+        coachingPoints: ['Custom point'],
+        equipment: ['Cones'],
+      };
+      const legacyCustomDrill = {
+        id: 'drill-custom-999',
+        title: 'Custom GK Kicker Warmup',
+        pathway: 'Development',
+        skill: 'Goalkeeping Clearances',
+        durationMinutes: 12,
+        minPlayers: 4,
+        maxPlayers: 8,
+        targetAgeGroups: ['5th Class'],
+        setup: 'Goalmouth',
+        instructions: 'GK clears low shots with kicker to sideline.',
+        coachingPoints: ['Stay balanced'],
+        equipment: ['GK kit'],
+      };
+
+      localStorage.setItem(STORAGE_KEYS.DRILLS, JSON.stringify([legacyDrill1, legacyCustomDrill]));
+      const loaded = adapter.load();
+      const loadedDrills = loaded.drills || [];
+
+      const migratedDrill1 = loadedDrills.find((d) => d.id === 'drill-1');
+      expect(migratedDrill1?.title).toBe('My Edited Ladder Carry');
+      expect(migratedDrill1?.setup).toBe('Custom setup preserved');
+      expect(migratedDrill1?.technicalFocusGroup).toBe('ball-mastery');
+      expect(migratedDrill1?.subGenre).toBe('Ball Carrying & Agility');
+      expect(migratedDrill1?.source?.organization).toBe('England Hockey');
+
+      const migratedCustom = loadedDrills.find((d) => d.id === 'drill-custom-999');
+      expect(migratedCustom?.title).toBe('Custom GK Kicker Warmup');
+      expect(migratedCustom?.technicalFocusGroup).toBe('goalkeeping');
+      expect(migratedCustom?.subGenre).toBe('Shot-Stopping & Clearing');
+
+      // Newly shipped curriculum drills (e.g. drill-46..drill-52) are appended cleanly
+      expect(loadedDrills.length).toBe(DRILLS.length + 1);
+      expect(loadedDrills.some((d) => d.id === 'drill-52')).toBe(true);
+    });
+
+    it('persists and reloads notifications through LocalStoragePersistenceAdapter', () => {
+      const sampleNotifs = [
+        {
+          id: 'n-persist-1',
+          title: 'Frost Delay',
+          message: 'Pitch 1 pushed back 15 mins',
+          type: 'urgent' as const,
+          timestamp: '09:00',
+          date: '2026-09-13',
+          read: false,
+        },
+      ];
+      adapter.saveKey('notifications', sampleNotifs);
+      const reloaded = adapter.loadKey?.('notifications');
+      expect(reloaded).toEqual(sampleNotifs);
     });
   });
 

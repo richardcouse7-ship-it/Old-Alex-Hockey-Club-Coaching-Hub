@@ -16,8 +16,10 @@ import {
   Upload,
   Wifi,
   WifiOff,
+  Trophy,
 } from 'lucide-react';
 import { Coach, Drill, PitchSector, ScheduleConflict, SessionSlot, SundayPrepChecklist } from '../types';
+import { useAppStore } from '../store';
 import { PitchsideCockpitHUD } from './Dashboard/PitchsideCockpitHUD';
 
 interface DashboardViewProps {
@@ -52,6 +54,7 @@ interface DashboardViewProps {
   onOpenReport: () => void;
   onOpenBroadcastModal: () => void;
   onOpenImportModal?: (initialText?: string) => void;
+  onOpenFixturesImportModal?: () => void;
   isOnline: boolean;
 }
 
@@ -75,10 +78,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenReport,
   onOpenBroadcastModal,
   onOpenImportModal,
+  onOpenFixturesImportModal,
   isOnline,
 }) => {
-  const readySlotsCount = slots.filter((s) => s.status === 'Ready').length;
-  const totalSlotsCount = slots.length;
+  const slotsForSelectedDate = slots.filter((s) => s.date === selectedDate);
+  const readySlotsCount = slotsForSelectedDate.filter((s) => s.status === 'Ready').length;
+  const totalSlotsCount = slotsForSelectedDate.length;
   const checklistCompleted = checklist.filter((c) => c.checked).length;
 
   return (
@@ -106,11 +111,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenImportModal?.()}
-            className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl flex items-center gap-2 transition-all shadow-md active:scale-95"
+            className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
             title="Upload CSV / Excel schedule to autofill Sunday timetable"
           >
             <Upload className="w-4 h-4 text-white" />
             <span>Upload Schedule</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenFixturesImportModal?.()}
+            className="min-h-[44px] px-4 py-2 text-xs font-bold bg-neutral-900 hover:bg-neutral-800 border border-neutral-750 text-white rounded-xl flex items-center gap-2 transition-all shadow-md active:scale-95 cursor-pointer"
+            title="Import official Leinster League match fixtures from Google Sheets"
+          >
+            <Trophy className="w-4 h-4 text-red-500" />
+            <span>Import Fixtures</span>
           </button>
 
           <button
@@ -143,55 +158,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           >
             <FileSpreadsheet className="w-4 h-4 text-neutral-300" />
             <span>Monthly Report</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Quick Schedule CSV Upload Banner / Dropzone */}
-      <div className="bg-neutral-900/90 border border-neutral-750 p-4 sm:p-5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-red-600/20 border border-red-500/30 flex items-center justify-center text-red-500 shrink-0">
-            <FileSpreadsheet className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold text-white">Upload Provisional Schedule (CSV)</h3>
-              <span className="text-[10px] font-mono-data bg-emerald-950/80 border border-emerald-600/60 text-emerald-400 px-2 py-0.5 rounded-full font-bold">
-                Instant Autofill
-              </span>
-            </div>
-            <p className="text-xs text-neutral-400 mt-0.5">
-              Upload your provisional CSV schedule to autofill Milltown pitch training allocations and away Leinster fixtures.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <label className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-neutral-800 hover:bg-neutral-750 border border-neutral-700 text-white rounded-xl flex items-center gap-2 cursor-pointer transition-all active:scale-95">
-            <Upload className="w-4 h-4 text-red-400" />
-            <span>Select CSV File</span>
-            <input
-              type="file"
-              accept=".csv,.tsv,.txt"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = (event) => {
-                  const content = event.target?.result as string;
-                  if (content) onOpenImportModal?.(content);
-                };
-                reader.readAsText(file);
-              }}
-              className="hidden"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => onOpenImportModal?.()}
-            className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl flex items-center gap-2 transition-all shadow-md active:scale-95"
-          >
-            <span>Review & Autofill</span>
-            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -470,16 +436,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
 
-          {/* Sunday Preparation Checklist */}
+          {/* Sunday Preparation Checklist (Template) */}
           <div className="bg-black border border-neutral-800 rounded-2xl p-5 space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-red-500" />
-                Sunday Preparation Checklist
-              </h2>
-              <span className="text-xs font-mono-data font-bold text-white bg-neutral-900 px-2 py-0.5 rounded border border-neutral-800">
-                {checklistCompleted} / {checklist.length}
-              </span>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-red-500" />
+                  Sunday Prep Checklist
+                </h2>
+                <span className="text-[10px] text-neutral-400 uppercase font-mono-data tracking-wider">
+                  Reusable Weekly Template
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {checklistCompleted > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => useAppStore.getState().resetChecklist()}
+                    className="text-[10px] font-semibold px-2 py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-750 text-neutral-300 hover:text-white"
+                  >
+                    Reset All
+                  </button>
+                )}
+                <span className="text-xs font-mono-data font-bold text-white bg-neutral-900 px-2 py-0.5 rounded border border-neutral-800">
+                  {checklistCompleted} / {checklist.length}
+                </span>
+              </div>
             </div>
 
             <div className="space-y-2">

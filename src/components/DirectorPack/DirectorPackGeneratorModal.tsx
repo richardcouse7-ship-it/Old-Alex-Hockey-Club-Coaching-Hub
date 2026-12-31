@@ -20,11 +20,13 @@ import {
 import { Coach, Drill, PitchSector, SessionSlot } from '../../types';
 import { TacticalDiagram } from '../TacticalBoard/TacticalDiagram';
 import { useAppStore } from '../../store';
+import { isValidPrivatePin, RETIRED_DEFAULT_PIN } from '../../store/slices/preferencesSlice';
 import { ExportService } from '../../services/exportService';
 import {
   GoogleIntegrationService,
   DRIVE_FOLDER_NAME,
 } from '../../services/googleIntegrationService';
+import { formatISODateLocal } from '../../utils/dateUtils';
 
 interface DirectorPackGeneratorModalProps {
   isOpen: boolean;
@@ -52,37 +54,67 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
   const setDirectorPin = useAppStore((s) => s.setDirectorPin);
 
   const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [packMode, setPackMode] = useState<'booklet' | 'single' | 'both'>('both');
   const [selectedGroup, setSelectedGroup] = useState<string>('PEN');
   const [showPinChange, setShowPinChange] = useState(false);
   const [newPin, setNewPin] = useState('');
+  const [pinChangeError, setPinChangeError] = useState<string | null>(null);
   const [pinChangeSuccess, setPinChangeSuccess] = useState(false);
   const [isSavingDrive, setIsSavingDrive] = useState(false);
   const [driveSaveMsg, setDriveSaveMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
+  const needsPinSetup = !currentPin || currentPin === RETIRED_DEFAULT_PIN || !isValidPrivatePin(currentPin);
+
+  const handleSetupPin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newPin.trim();
+    if (!isValidPrivatePin(trimmed)) {
+      setPinError(
+        trimmed === RETIRED_DEFAULT_PIN
+          ? 'The old default PIN has been retired. Please choose a different private PIN.'
+          : 'Please enter a private PIN with at least 4 characters.'
+      );
+      return;
+    }
+    setDirectorPin(trimmed);
+    setIsUnlocked(true);
+    setNewPin('');
+    setPinError(null);
+  };
+
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === currentPin || pinInput.trim() === '1893') {
+    if (isValidPrivatePin(currentPin) && pinInput.trim() === currentPin) {
       setIsUnlocked(true);
-      setPinError(false);
+      setPinError(null);
+      setPinInput('');
     } else {
-      setPinError(true);
+      setPinError('Incorrect PIN. Please try again.');
     }
   };
 
   const handleSaveNewPin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPin.trim().length >= 4) {
-      setDirectorPin(newPin.trim());
-      setPinChangeSuccess(true);
-      setTimeout(() => {
-        setPinChangeSuccess(false);
-        setShowPinChange(false);
-      }, 2000);
+    const trimmed = newPin.trim();
+    if (!isValidPrivatePin(trimmed)) {
+      setPinChangeError(
+        trimmed === RETIRED_DEFAULT_PIN
+          ? 'Choose a private PIN different from the retired default.'
+          : 'PIN must be at least 4 characters.'
+      );
+      return;
     }
+    setDirectorPin(trimmed);
+    setPinChangeError(null);
+    setPinChangeSuccess(true);
+    setNewPin('');
+    setTimeout(() => {
+      setPinChangeSuccess(false);
+      setShowPinChange(false);
+    }, 2000);
   };
 
   const handleSaveToDrive = async () => {
@@ -119,7 +151,7 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
     window.print();
   };
 
-  const formattedDate = new Date(selectedDate).toLocaleDateString('en-IE', {
+  const formattedDate = formatISODateLocal(selectedDate, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -213,38 +245,67 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
               </p>
             </div>
 
-            <form onSubmit={handleUnlock} className="space-y-3 pt-2">
-              <div>
-                <input
-                  type="password"
-                  maxLength={6}
-                  value={pinInput}
-                  onChange={(e) => {
-                    setPinInput(e.target.value);
-                    setPinError(false);
-                  }}
-                  placeholder="Enter Director PIN (default: 1893)"
-                  className="w-full text-center tracking-widest text-lg font-mono-data bg-neutral-950 border border-neutral-750 rounded-xl py-3 text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
-                  autoFocus
-                />
-                {pinError && (
-                  <p className="text-xs text-red-400 mt-1.5 font-medium">
-                    Incorrect PIN. Use Old Alex founding year (1893).
-                  </p>
-                )}
-              </div>
+            {needsPinSetup ? (
+              <form onSubmit={handleSetupPin} className="space-y-3 pt-2">
+                <p className="text-xs text-amber-300 bg-amber-950/50 border border-amber-800/70 rounded-xl p-3 text-left leading-relaxed">
+                  <strong>Security Update:</strong> No private Director PIN is configured yet (the old default PIN has been retired). Set a private 4–8 character PIN stored locally on this device.
+                </p>
+                <div>
+                  <input
+                    type="password"
+                    maxLength={8}
+                    value={newPin}
+                    onChange={(e) => {
+                      setNewPin(e.target.value);
+                      setPinError(null);
+                    }}
+                    placeholder="Create private PIN (min 4 chars)"
+                    className="w-full text-center tracking-widest text-lg font-mono-data bg-neutral-950 border border-neutral-750 rounded-xl py-3 text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+                    autoFocus
+                  />
+                  {pinError && (
+                    <p className="text-xs text-red-400 mt-1.5 font-medium">{pinError}</p>
+                  )}
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-md transition-all active:scale-95"
+                >
+                  Save Private PIN &amp; Unlock
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleUnlock} className="space-y-3 pt-2">
+                <div>
+                  <input
+                    type="password"
+                    maxLength={8}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value);
+                      setPinError(null);
+                    }}
+                    placeholder="Enter Director PIN"
+                    className="w-full text-center tracking-widest text-lg font-mono-data bg-neutral-950 border border-neutral-750 rounded-xl py-3 text-white placeholder-neutral-500 focus:outline-none focus:border-red-500"
+                    autoFocus
+                  />
+                  {pinError && (
+                    <p className="text-xs text-red-400 mt-1.5 font-medium">{pinError}</p>
+                  )}
+                </div>
 
-              <button
-                type="submit"
-                className="w-full py-2.5 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-md transition-all active:scale-95"
-              >
-                Unlock Coaching Pack Studio
-              </button>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-md transition-all active:scale-95"
+                >
+                  Unlock Coaching Pack Studio
+                </button>
 
-              <div className="pt-2 text-[11px] text-neutral-400">
-                🔒 Protected access for Richard Couse & Old Alex Coaching Executive
-              </div>
-            </form>
+                <div className="pt-2 text-[11px] text-neutral-400">
+                  🔒 Protected access for Old Alex Director of Coaching &amp; Executive
+                </div>
+              </form>
+            )}
           </div>
         ) : (
           /* Unlocked Master Pack Generator */
@@ -340,8 +401,11 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
                 <input
                   type="password"
                   value={newPin}
-                  onChange={(e) => setNewPin(e.target.value)}
-                  placeholder="e.g. 1893"
+                  onChange={(e) => {
+                    setNewPin(e.target.value);
+                    setPinChangeError(null);
+                  }}
+                  placeholder="New PIN"
                   maxLength={8}
                   className="bg-black border border-neutral-700 rounded-lg px-3 py-1.5 text-white w-28 text-center font-mono-data focus:outline-none focus:border-red-500"
                 />
@@ -351,8 +415,11 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
                 >
                   Update PIN
                 </button>
+                {pinChangeError && (
+                  <span className="text-red-400 font-medium">{pinChangeError}</span>
+                )}
                 {pinChangeSuccess && (
-                  <span className="text-red-400 font-medium">✓ New PIN saved to secure device storage!</span>
+                  <span className="text-emerald-400 font-medium">✓ New PIN saved to device storage!</span>
                 )}
               </form>
             )}
@@ -474,7 +541,20 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
                         <span className="text-[10px] font-bold uppercase text-neutral-400">
                           Duration
                         </span>
-                        <p className="font-semibold text-red-400 mt-0.5">75 Minutes Active</p>
+                        <p className="text-sm font-semibold text-red-400 mt-0.5">
+                          {(() => {
+                            const parseMin = (t?: string) => {
+                              if (!t) return NaN;
+                              const [h, m] = t.trim().split(':').map(Number);
+                              return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN;
+                            };
+                            const [rs, re] = (slot.timeSlot || '').split(/[–-]/);
+                            const sm = parseMin(slot.startTime || rs);
+                            const em = parseMin(slot.endTime || re);
+                            const mins = Number.isFinite(sm) && Number.isFinite(em) && em > sm ? em - sm : 60;
+                            return `${mins} Minutes Active`;
+                          })()}
+                        </p>
                       </div>
                     </div>
 

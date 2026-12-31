@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { PitchSector, SessionSlot } from '../../../types';
+import { computeSlotDurationMinutes } from '../../../utils/timeUtils';
 import { useAppStore } from '../../../store';
 import {
   getSeasonPhaseForDate,
@@ -147,7 +148,7 @@ export const SlotPlanTab: React.FC<SlotPlanTabProps> = ({
               <span>·</span>
               <span>LOCATION: {currentSector?.name || slot.pitchSectorId}</span>
               <span>·</span>
-              <span>DURATION: 75 MINS</span>
+              <span>DURATION: {computeSlotDurationMinutes(slot)} MINS</span>
             </div>
           </div>
 

@@ -6,11 +6,16 @@
 import React, { Suspense, lazy } from 'react';
 import { OldAlexLoadingSpinner } from '../Common/OldAlexLoadingSpinner';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
+import { SundayMasterTemplatesModal } from '../Timetable/SundayMasterTemplatesModal';
 import type { ExportHubTab } from '../ExportHub/ExportHubModal';
-import { HubBackupData } from '../../services/exportService';
+import { ExportService, HubBackupData } from '../../services/exportService';
+import { isAwaySession } from '../../utils/awayFixtureUtils';
+import { dedupeSlots, mergeSlotsByStableKey } from '../../utils/dedupeUtils';
+import { attachDefaultDrillsIfMissing } from '../../utils/coachingIntelligence';
 import {
   useAppStore,
   selectSelectedSlot,
+  selectUnifiedAlerts,
 } from '../../store';
 import {
   Coach,
@@ -74,6 +79,9 @@ const GoogleIntegrationModal = lazy(() =>
 const ScheduleImportModal = lazy(() =>
   import('../Timetable/ScheduleImportModal').then((m) => ({ default: m.ScheduleImportModal }))
 );
+const LeinsterFixturesImportModal = lazy(() =>
+  import('../Fixtures/LeinsterFixturesImportModal').then((m) => ({ default: m.LeinsterFixturesImportModal }))
+);
 
 export function ModalRegistry() {
   const slots = useAppStore((s) => s.slots);
@@ -101,6 +109,8 @@ export function ModalRegistry() {
   const updateSlot = useAppStore((s) => s.updateSlot);
   const deleteSlot = useAppStore((s) => s.deleteSlot);
   const setSlots = useAppStore((s) => s.setSlots);
+  const applyMasterTemplate = useAppStore((s) => s.applyMasterTemplate);
+  const setCustomSundayTemplates = useAppStore((s) => s.setCustomSundayTemplates);
   const setCoaches = useAppStore((s) => s.setCoaches);
   const setFixtures = useAppStore((s) => s.setFixtures);
   const setDrills = useAppStore((s) => s.setDrills);
@@ -108,12 +118,14 @@ export function ModalRegistry() {
   const updateDrill = useAppStore((s) => s.updateDrill);
   const setChecklist = useAppStore((s) => s.setChecklist);
   const setAvailability = useAppStore((s) => s.setAvailability);
+  const setAttendance = useAppStore((s) => s.setAttendance);
   const updateGearAllocation = useAppStore((s) => s.updateGearAllocation);
   const triggerNotification = useAppStore((s) => s.triggerNotification);
   const markAllNotificationsRead = useAppStore((s) => s.markAllNotificationsRead);
   const clearAllNotifications = useAppStore((s) => s.clearAllNotifications);
 
   const selectedSlotForDrawer = useAppStore(selectSelectedSlot);
+  const unifiedAlerts = useAppStore(selectUnifiedAlerts);
 
   // Modal Handlers
   const handleOpenPitchCompanion = (slotToRun?: SessionSlot | null) => {
@@ -122,14 +134,19 @@ export function ModalRegistry() {
     } else {
       const now = new Date();
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
-      const activeSlot = slots.find((s) => {
+      const homeSlotsForDate = slots.filter(
+        (s) => s.date === selectedDate && !isAwaySession(s)
+      );
+      const activeSlot = homeSlotsForDate.find((s) => {
         const [sh, sm] = (s.startTime || '09:00').split(':').map(Number);
         const [eh, em] = (s.endTime || '10:15').split(':').map(Number);
         const startMin = (sh || 9) * 60 + (sm || 0);
         const endMin = (eh || 10) * 60 + (em || 15);
         return currentMinutes >= startMin && currentMinutes <= endMin;
       });
-      openModal('pitch_companion', { slot: activeSlot || slots[0] || null });
+      openModal('pitch_companion', {
+        slot: activeSlot || homeSlotsForDate[0] || slots[0] || null,
+      });
     }
   };
 
@@ -158,20 +175,35 @@ export function ModalRegistry() {
       setCoaches([...coaches, ...newCoaches]);
     }
 
-    // 2. Update slots for the target date
+    // 2. Tag source, auto-attach default drills for training sessions without drills, and dedupe
+    const preparedSlots = attachDefaultDrillsIfMissing(
+      importedSlots.map((s) => ({ ...s, source: s.source || 'csv_import' })),
+      drills
+    );
+
     let nextSlots: SessionSlot[];
+    let importSummaryMsg = '';
     if (mode === 'replace') {
       const otherDateSlots = slots.filter((s) => s.date !== targetDate);
-      nextSlots = [...otherDateSlots, ...importedSlots];
+      const dedupedDay = dedupeSlots(preparedSlots);
+      nextSlots = [...otherDateSlots, ...dedupedDay];
+      importSummaryMsg = `Imported ${dedupedDay.length} sessions for ${targetDate}`;
     } else {
-      nextSlots = [...slots, ...importedSlots];
+      const { merged, addedCount, updatedCount } = mergeSlotsByStableKey(slots, preparedSlots);
+      nextSlots = merged;
+      importSummaryMsg = `Merged ${addedCount} new & ${updatedCount} updated sessions for ${targetDate}`;
     }
     setSlots(nextSlots);
 
-    // 3. Update fixtures if matches were in the spreadsheet
+    // 3. Merge fixtures via canonical stable-key deduper (preserves scores/umpires/Inter A vs B)
+    let fixtureMsg = '';
     if (importedFixtures.length > 0) {
-      const otherDateFixtures = fixtures.filter((f) => f.date !== targetDate);
-      setFixtures([...otherDateFixtures, ...importedFixtures]);
+      const taggedFixtures = importedFixtures.map((f) => ({
+        ...f,
+        source: f.source || 'csv_import',
+      }));
+      const res = useAppStore.getState().importLeinsterSeasonFixtures(taggedFixtures, 'merge');
+      fixtureMsg = ` · ${res.importedCount} new / ${res.updatedCount} updated fixtures`;
     }
 
     // 4. Update date if different
@@ -181,11 +213,8 @@ export function ModalRegistry() {
 
     // 5. Notify user
     const newCoachMsg = newCoaches.length > 0 ? ` · ${newCoaches.length} new coaches added` : '';
-    const fixtureMsg = importedFixtures.length > 0 ? ` · ${importedFixtures.length} fixtures synced` : '';
     const floatMsg = floatNotes ? ` · Standby floats recorded` : '';
-    showToast(
-      `Imported ${importedSlots.length} sessions for ${targetDate}${newCoachMsg}${fixtureMsg}${floatMsg}!`
-    );
+    showToast(`${importSummaryMsg}${newCoachMsg}${fixtureMsg}${floatMsg}!`);
   };
 
   const handleRestoreBackupSuccess = (backup: HubBackupData) => {
@@ -198,8 +227,13 @@ export function ModalRegistry() {
     if (backup.checklist) setChecklist(backup.checklist);
     if (backup.firstAid) useAppStore.getState().setFirstAid(backup.firstAid);
     if (backup.players) useAppStore.getState().setPlayers(backup.players);
+    if (backup.attendance) setAttendance(backup.attendance);
+    if (backup.customSundayTemplates) setCustomSundayTemplates(backup.customSundayTemplates);
     if (backup.whatsAppGroups) useAppStore.getState().setWhatsAppGroups(backup.whatsAppGroups);
     if (backup.blitzTournaments) useAppStore.getState().setBlitzTournaments(backup.blitzTournaments);
+    if (backup.eapConfig) useAppStore.getState().updateEapConfig(backup.eapConfig);
+    if (backup.kitInventory) useAppStore.getState().setKitInventory(backup.kitInventory);
+    if (backup.curriculumProgress) useAppStore.getState().setCurriculumProgress(backup.curriculumProgress);
   };
 
   const handleResetToOfficialMaster = () => {
@@ -303,24 +337,36 @@ export function ModalRegistry() {
         )}
 
         {/* Pitch-Side Companion Live Timer Modal */}
-        {activeModal === 'pitch_companion' && (
-          <PitchSideCompanionModal
-            isOpen={true}
-            onClose={closeModal}
-            slot={(modalPayload?.slot as SessionSlot) || selectedSlotForDrawer || slots[0] || null}
-            coaches={coaches}
-            sector={sectors.find((s) => s.id === (modalPayload?.slot as SessionSlot)?.pitchSectorId || s.id === 'p1n')}
-            allDrills={drills}
-            allSlots={slots}
-            allSectors={sectors}
-            onSelectSlot={(slot) => openModal('pitch_companion', { slot })}
-            onLogIncidentPrompt={(sectorCode, ageGroup) => {
-              closeModal();
-              setCurrentTab('kitshed');
-              showToast(`Directing to Kit Shed for ${sectorCode} (${ageGroup}) first aid response.`);
-            }}
-          />
-        )}
+        {activeModal === 'pitch_companion' && (() => {
+          const companionSlot =
+            (modalPayload?.slot as SessionSlot) ||
+            selectedSlotForDrawer ||
+            slots.find((s) => s.date === selectedDate && !isAwaySession(s)) ||
+            slots[0] ||
+            null;
+          const companionSector =
+            sectors.find(
+              (s) => s.id.toLowerCase() === (companionSlot?.pitchSectorId || '').toLowerCase()
+            ) || sectors[0];
+          return (
+            <PitchSideCompanionModal
+              isOpen={true}
+              onClose={closeModal}
+              slot={companionSlot}
+              coaches={coaches}
+              sector={companionSector}
+              allDrills={drills}
+              allSlots={slots}
+              allSectors={sectors}
+              onSelectSlot={(slot) => openModal('pitch_companion', { slot })}
+              onLogIncidentPrompt={(sectorCode, ageGroup) => {
+                closeModal();
+                setCurrentTab('kitshed');
+                showToast(`Directing to Kit Shed for ${sectorCode} (${ageGroup}) first aid response.`);
+              }}
+            />
+          );
+        })()}
 
         {/* WhatsApp Multi-Template Dispatch Modal */}
         {activeModal === 'whatsapp_export' && (
@@ -416,6 +462,15 @@ export function ModalRegistry() {
             isOpen={true}
             onClose={closeModal}
             notifications={notifications}
+            unifiedAlerts={unifiedAlerts}
+            onJumpToAlert={(actionTab) => {
+              closeModal();
+              if (actionTab === 'emergency') {
+                openModal('emergency_safety');
+              } else if (actionTab) {
+                setCurrentTab(actionTab);
+              }
+            }}
             onMarkAllAsRead={markAllNotificationsRead}
             onClearAll={clearAllNotifications}
             onOpenBroadcastModal={() => openModal('broadcast')}
@@ -431,17 +486,34 @@ export function ModalRegistry() {
           />
         )}
 
-        {/* Google Workspace & Drive Sync Modal for Richard Couse */}
+        {/* Sunday Master Blueprints Modal (Triggered from Calendar Manager) */}
+        {activeModal === 'master_templates' && (
+          <SundayMasterTemplatesModal
+            isOpen={true}
+            onClose={closeModal}
+            selectedDate={selectedDate}
+            currentSlots={slots}
+            coaches={coaches}
+            onApplyTemplate={(newSlots) => {
+              applyMasterTemplate(newSlots);
+              closeModal();
+              showToast(`Applied Sunday master blueprint to ${selectedDate}!`);
+            }}
+          />
+        )}
+
+        {/* Google Workspace & Drive Sync Modal */}
         {activeModal === 'google_sync' && (
           <GoogleIntegrationModal
             isOpen={true}
             onClose={closeModal}
-            onRestoreFromBackup={() => {
-              // Reload from persistence adapter
-              const reloaded = useAppStore.getState();
-              setSlots(reloaded.slots);
-              setCoaches(reloaded.coaches);
-              setFixtures(reloaded.fixtures);
+            onRestoreFromBackup={(restoredData) => {
+              const parsed = ExportService.validateAndParseBackup(restoredData);
+              if (!parsed) {
+                showToast('Downloaded Google Drive file is not a valid Old Alex backup.');
+                return;
+              }
+              handleRestoreBackupSuccess(parsed);
             }}
             showToast={showToast}
           />
@@ -457,6 +529,23 @@ export function ModalRegistry() {
             sectors={sectors}
             initialText={(modalPayload?.initialText as string) || ''}
             onApplySchedule={handleApplyScheduleImport}
+            onSwitchToFixturesImport={() => openModal('fixtures_import')}
+          />
+        )}
+
+        {/* Leinster Hockey Match Fixtures Importer Modal */}
+        {activeModal === 'fixtures_import' && (
+          <LeinsterFixturesImportModal
+            isOpen={true}
+            onClose={closeModal}
+            onImport={(imported, mode) => {
+              const res = useAppStore.getState().importLeinsterSeasonFixtures(imported, mode);
+              setFixtures(useAppStore.getState().fixtures);
+              showToast(
+                `Successfully imported ${res.importedCount} fixtures (${res.updatedCount} updated, total ${res.totalCount})!`
+              );
+              return res;
+            }}
           />
         )}
       </Suspense>

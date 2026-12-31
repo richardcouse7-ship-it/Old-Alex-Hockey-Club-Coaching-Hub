@@ -13,9 +13,10 @@ import { GoogleAuthStatus, GoogleDriveBackupFile } from '../../../types';
 import { HubBackupData } from '../../../services/exportService';
 import {
   GoogleIntegrationService,
-  AUTHORIZED_DIRECTOR_EMAIL,
   DRIVE_FOLDER_NAME,
 } from '../../../services/googleIntegrationService';
+import { getSyncStatus } from '../../../services/googleDriveSyncManager';
+import { useAppStore } from '../../../store';
 
 export interface GoogleDriveTabProps {
   googleAuth: GoogleAuthStatus;
@@ -46,6 +47,13 @@ export const GoogleDriveTab: React.FC<GoogleDriveTabProps> = ({
   onCloseParentModal,
   showToast,
 }) => {
+  const slotsCount = useAppStore((s) => s.slots.length);
+  const coachesCount = useAppStore((s) => s.coaches.length);
+  const drillsCount = useAppStore((s) => s.drills.length);
+  const fixturesCount = useAppStore((s) => s.fixtures.length);
+  const playersCount = useAppStore((s) => s.players.length);
+  const syncStatus = getSyncStatus();
+
   useEffect(() => {
     loadDriveFiles();
   }, []);
@@ -79,16 +87,21 @@ export const GoogleDriveTab: React.FC<GoogleDriveTabProps> = ({
               </span>
               {googleAuth.isSignedIn ? (
                 <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded-full font-mono flex items-center gap-1">
-                  <Check className="w-3 h-3 text-emerald-400" /> Active Sync
+                  <Check className="w-3 h-3 text-emerald-400" /> Connected
                 </span>
               ) : (
-                <span className="text-[10px] bg-neutral-900 text-neutral-400 border border-neutral-750 px-2 py-0.5 rounded-full font-mono">
-                  Zero-Setup Web Ready
+                <span className="text-[10px] bg-amber-950/70 text-amber-300 border border-amber-700/70 px-2 py-0.5 rounded-full font-mono">
+                  Not Connected — Local Only
+                </span>
+              )}
+              {syncStatus.hasUnsavedLocalChanges && (
+                <span className="text-[10px] bg-red-950/70 text-red-300 border border-red-800/70 px-2 py-0.5 rounded-full font-mono">
+                  Unsaved local changes
                 </span>
               )}
             </div>
             <p className="text-neutral-400 mt-0.5 font-mono text-xs">
-              {googleAuth.userEmail || AUTHORIZED_DIRECTOR_EMAIL}
+              {googleAuth.userEmail || GoogleIntegrationService.getDirectorEmail() || 'No email configured yet'}
             </p>
           </div>
         </div>
@@ -114,7 +127,7 @@ export const GoogleDriveTab: React.FC<GoogleDriveTabProps> = ({
                 try {
                   const status = await GoogleIntegrationService.requestToken();
                   setGoogleAuth(status);
-                  showToast(`Connected as ${status.userEmail || AUTHORIZED_DIRECTOR_EMAIL}!`);
+                  showToast(`Connected as ${status.userEmail || GoogleIntegrationService.getDirectorEmail() || 'Google account'}!`);
                   loadDriveFiles();
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : 'Google authorization failed.');
@@ -144,8 +157,13 @@ export const GoogleDriveTab: React.FC<GoogleDriveTabProps> = ({
               </span>
             </div>
             <p className="text-neutral-400 leading-relaxed text-xs">
-              Automatically saves your entire coaching database (15 squad sessions, 31 coaches, tactical drills, fixtures) to a dedicated folder in your personal Google Drive.
+              Saves your live coaching database ({slotsCount} sessions, {coachesCount} coaches, {drillsCount} drills, {fixturesCount} fixtures, {playersCount} players) to a dedicated folder in your Google Drive.
             </p>
+            {syncStatus.lastDriveBackupAt && (
+              <p className="text-[10px] text-neutral-300 font-mono">
+                Last backup: {new Date(syncStatus.lastDriveBackupAt).toLocaleString('en-IE')}
+              </p>
+            )}
           </div>
 
           <div className="pt-2 border-t border-neutral-850 space-y-2">

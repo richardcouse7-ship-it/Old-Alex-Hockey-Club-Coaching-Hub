@@ -116,6 +116,8 @@ export const CoachAvailabilityTable: React.FC<CoachAvailabilityTableProps> = ({
                         className={`inline-block px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
                           status === 'AVAILABLE'
                             ? 'bg-neutral-950 text-emerald-300 border border-emerald-800/80'
+                            : status === 'UNKNOWN'
+                            ? 'bg-amber-950/60 text-amber-300 border border-amber-700/70'
                             : status === 'SENIOR_MATCH'
                             ? 'bg-red-600/20 text-red-300 border border-red-500/50'
                             : status === 'MORNING_ONLY'
@@ -127,6 +129,8 @@ export const CoachAvailabilityTable: React.FC<CoachAvailabilityTableProps> = ({
                       >
                         {status === 'AVAILABLE'
                           ? 'Available'
+                          : status === 'UNKNOWN'
+                          ? 'Unconfirmed'
                           : status === 'SENIOR_MATCH'
                           ? 'Senior Match'
                           : status === 'MORNING_ONLY'
@@ -227,6 +231,7 @@ export const CoachAvailabilityTable: React.FC<CoachAvailabilityTableProps> = ({
                           }
                           className="bg-neutral-900 border border-neutral-750 text-white text-xs rounded-lg px-2 py-1 cursor-pointer focus:outline-none focus:border-red-500"
                         >
+                          <option value="UNKNOWN">Unconfirmed</option>
                           <option value="AVAILABLE">Available</option>
                           <option value="SENIOR_MATCH">Senior Match</option>
                           <option value="MORNING_ONLY">Morning Only</option>

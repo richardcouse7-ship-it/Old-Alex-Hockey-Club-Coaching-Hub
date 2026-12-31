@@ -1,12 +1,16 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
   
   h1, h2, h3, .font-display {
-    font-family: 'Cabinet Grotesk', 'Plus Jakarta Sans', sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
   
   .font-mono-data {
@@ -56,6 +60,7 @@ button svg,
 
 /* Sun Mode — High-Contrast Pitchside Daylight Theme */
 .sun-mode {
+  color-scheme: light;
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
@@ -74,6 +79,30 @@ button svg,
 
 .sun-mode .bg-neutral-850 {
   background-color: #e2e8f0 !important;
+}
+
+.sun-mode .bg-neutral-800 {
+  background-color: #e2e8f0 !important;
+}
+
+.sun-mode :is(.bg-black\/40, .bg-black\/50, .bg-black\/60, .bg-black\/70, .bg-black\/80) {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+.sun-mode :is(.bg-neutral-950\/30, .bg-neutral-950\/50, .bg-neutral-950\/60, .bg-neutral-950\/80) {
+  background-color: rgba(248, 250, 252, 0.95) !important;
+}
+
+.sun-mode :is(.bg-neutral-900\/40, .bg-neutral-900\/50, .bg-neutral-900\/60, .bg-neutral-900\/80, .bg-neutral-900\/90) {
+  background-color: rgba(241, 245, 249, 0.95) !important;
+}
+
+.sun-mode .border-neutral-850 {
+  border-color: #cbd5e1 !important;
+}
+
+.sun-mode .border-neutral-800\/80 {
+  border-color: #cbd5e1 !important;
 }
 
 .sun-mode .border-neutral-800 {
@@ -121,5 +150,17 @@ button svg,
   background-color: #f8fafc !important;
   color: #0f172a !important;
   border-color: #cbd5e1 !important;
+}
+
+/* Preserve crisp white text & icons on solid colored accent buttons/badges in Sun Mode */
+.sun-mode :is(
+  .bg-red-600, .bg-red-700, .bg-emerald-600, .bg-emerald-700,
+  .bg-blue-600, .bg-sky-600, .bg-amber-600, .bg-purple-600, .bg-indigo-600
+),
+.sun-mode :is(
+  .bg-red-600, .bg-red-700, .bg-emerald-600, .bg-emerald-700,
+  .bg-blue-600, .bg-sky-600, .bg-amber-600, .bg-purple-600, .bg-indigo-600
+) :is(.text-white, span, svg) {
+  color: #ffffff !important;
 }
 

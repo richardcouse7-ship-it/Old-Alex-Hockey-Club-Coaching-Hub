@@ -3,6 +3,7 @@ import React from 'react';
 export interface CoachMetricsBarProps {
   totalRoster: number;
   countAvailable: number;
+  countUnknown: number;
   countAssigned: number;
   countUnassigned: number;
   countSeniorMatch: number;
@@ -13,6 +14,7 @@ export interface CoachMetricsBarProps {
 export const CoachMetricsBar: React.FC<CoachMetricsBarProps> = ({
   totalRoster,
   countAvailable,
+  countUnknown,
   countAssigned,
   countUnassigned,
   countSeniorMatch,
@@ -20,7 +22,7 @@ export const CoachMetricsBar: React.FC<CoachMetricsBarProps> = ({
   countAway,
 }) => {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+    <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
       {/* 1. Total Roster */}
       <div className="bg-black border border-neutral-800 p-4 rounded-xl">
         <span className="text-xs text-neutral-400 font-semibold">Total Coaches</span>
@@ -34,7 +36,16 @@ export const CoachMetricsBar: React.FC<CoachMetricsBarProps> = ({
         <div className="text-2xl font-bold text-emerald-400 font-mono-data mt-1">
           {countAvailable}
         </div>
-        <span className="text-[10px] text-neutral-400">Ready for pitch slots</span>
+        <span className="text-[10px] text-neutral-400">Confirmed ready</span>
+      </div>
+
+      {/* 3. Unconfirmed / Unknown */}
+      <div className="bg-black border border-amber-800/60 p-4 rounded-xl">
+        <span className="text-xs text-amber-400 font-semibold">Unconfirmed</span>
+        <div className="text-2xl font-bold text-amber-400 font-mono-data mt-1">
+          {countUnknown}
+        </div>
+        <span className="text-[10px] text-neutral-400">No reply yet</span>
       </div>
 
       {/* 3. Assigned to Pitch */}
