@@ -120,16 +120,104 @@ export function getOccupiedMilltownSectors(
 }
 
 /**
+ * Returns true when a Milltown timetable slot represents the given Home MatchFixture
+ * (either explicitly linked via fixtureId, or matching date, start time, sector, and team/match title).
+ */
+function isSlotRepresentingFixture(fixture: MatchFixture, slot: SessionSlot): boolean {
+  if (!fixture.isHome || slot.date !== fixture.date || isAwaySession(slot)) {
+    return false;
+  }
+  if (slot.fixtureId && slot.fixtureId === fixture.id) {
+    return true;
+  }
+
+  const fixtureStart = parseTimeToMinutes(fixture.pushbackTime);
+  const slotInterval = getSlotIntervalMinutes(slot);
+  if (fixtureStart === null || !slotInterval || slotInterval[0] !== fixtureStart) {
+    return false;
+  }
+
+  const fixtureSectors = getOccupiedMilltownSectors(fixture.pitchSectorId, fixture.venue, false);
+  const slotSectors = getOccupiedMilltownSectors(slot.pitchSectorId, slot.venueName, false);
+  if (fixtureSectors.length === 0 || !slotSectors.some((sec) => fixtureSectors.includes(sec))) {
+    return false;
+  }
+
+  const teamLabel = (fixture.rankedTeam || fixture.ageGroupOrTeam || '').trim().toLowerCase();
+  const titleLower = (slot.sessionTitle || '').toLowerCase();
+  const groupLower = (slot.ageGroupId || '').toLowerCase();
+  const oppFirstToken = (fixture.opposition || '').trim().toLowerCase().split(/\s+/)[0] || '';
+
+  const looksLikeFixtureTitle =
+    titleLower.includes('match') ||
+    titleLower.includes('blitz') ||
+    titleLower.includes(' v ') ||
+    titleLower.includes('vs') ||
+    (oppFirstToken.length >= 3 && titleLower.includes(oppFirstToken));
+
+  if (teamLabel && titleLower.includes(teamLabel) && looksLikeFixtureTitle) {
+    return true;
+  }
+  if (
+    teamLabel &&
+    teamLabel === groupLower &&
+    (titleLower.includes('match') || titleLower.includes('blitz'))
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Computes the overlap duration in minutes between two session slots.
+ */
+function getOverlapMinutes(a: SessionSlot, b: SessionSlot): number {
+  const intervalA = getSlotIntervalMinutes(a);
+  const intervalB = getSlotIntervalMinutes(b);
+  if (intervalA && intervalB) {
+    return Math.max(0, Math.min(intervalA[1], intervalB[1]) - Math.max(intervalA[0], intervalB[0]));
+  }
+  return a.timeSlot.trim() === b.timeSlot.trim() ? 60 : 0;
+}
+
+/**
+ * Detects legitimate split-squad labels from a slot title (e.g. "Inter A", "Minor C", "Group 1").
+ */
+function extractSubSquadLabel(slot: SessionSlot): string | null {
+  const title = slot.sessionTitle || '';
+  const teamMatch = title.match(
+    /\b(?:inters?|minors?|1st\s*years?|[1-6](?:st|nd|rd|th)\s*class|pen)\s+([a-f])\b/i
+  );
+  if (teamMatch) {
+    return `team-${teamMatch[1].toLowerCase()}`;
+  }
+  const groupMatch = title.match(/\b(?:group|squad|team)\s*(\d+|[a-f])\b/i);
+  if (groupMatch) {
+    return `group-${groupMatch[1].toLowerCase()}`;
+  }
+  return null;
+}
+
+function formatSlotLocationLabel(slot: SessionSlot): string {
+  if (isAwaySession(slot)) {
+    return slot.venueName ? `Away (${slot.venueName})` : 'Away';
+  }
+  return slot.pitchSectorId.toUpperCase();
+}
+
+/**
  * Detects clashes between Home MatchFixtures and Milltown training slots on a given date.
  * Strictly honors the Away-Session Contract (away slots never clash with Milltown pitches),
- * enforces full-pitch match coverage (Pitch 1 Full covers both P1N & P1S), and uses exact minute overlaps.
+ * enforces full-pitch match coverage (Pitch 1 Full covers both P1N & P1S), skips a fixture's
+ * own representing timetable slot, and uses the matched slot's actual interval when available.
  */
 export function computeFixturePitchClashes(
   fixtures: MatchFixture[],
   slots: SessionSlot[],
   selectedDate: string
-): { fixture: MatchFixture; conflictingSlot: SessionSlot }[] {
-  const clashes: { fixture: MatchFixture; conflictingSlot: SessionSlot }[] = [];
+): { fixture: MatchFixture; conflictingSlot: SessionSlot; matchedSlotId?: string }[] {
+  const clashes: { fixture: MatchFixture; conflictingSlot: SessionSlot; matchedSlotId?: string }[] = [];
   const homeSlotsForDate = slots.filter(
     (slot) => slot.date === selectedDate && !isAwaySession(slot)
   );
@@ -138,7 +226,11 @@ export function computeFixturePitchClashes(
     if (!fixture.isHome || fixture.date !== selectedDate || fixture.status === 'Postponed') {
       continue;
     }
-    const fixtureInterval = getFixtureIntervalMinutes(fixture);
+
+    const matchedSlot = homeSlotsForDate.find((slot) => isSlotRepresentingFixture(fixture, slot));
+    const fixtureInterval =
+      (matchedSlot ? getSlotIntervalMinutes(matchedSlot) : null) ??
+      getFixtureIntervalMinutes(fixture);
     if (!fixtureInterval) continue;
 
     const fixtureSectors = getOccupiedMilltownSectors(
@@ -149,6 +241,8 @@ export function computeFixturePitchClashes(
     if (fixtureSectors.length === 0) continue;
 
     for (const slot of homeSlotsForDate) {
+      if (matchedSlot && slot.id === matchedSlot.id) continue;
+
       const slotInterval = getSlotIntervalMinutes(slot);
       if (!slotInterval) continue;
       if (!intervalsOverlap(fixtureInterval[0], fixtureInterval[1], slotInterval[0], slotInterval[1])) {
@@ -158,7 +252,7 @@ export function computeFixturePitchClashes(
       const slotSectors = getOccupiedMilltownSectors(slot.pitchSectorId, slot.venueName, false);
       const sharesPitch = slotSectors.some((sec) => fixtureSectors.includes(sec));
       if (sharesPitch) {
-        clashes.push({ fixture, conflictingSlot: slot });
+        clashes.push({ fixture, conflictingSlot: slot, matchedSlotId: matchedSlot?.id });
       }
     }
   }
@@ -172,15 +266,6 @@ let lastConflictsFixtures: MatchFixture[] | null = null;
 let lastConflictsDate: string | null = null;
 let cachedConflicts: ScheduleConflict[] = [];
 
-function slotsOverlapInTime(a: SessionSlot, b: SessionSlot): boolean {
-  const intervalA = getSlotIntervalMinutes(a);
-  const intervalB = getSlotIntervalMinutes(b);
-  if (intervalA && intervalB) {
-    return intervalsOverlap(intervalA[0], intervalA[1], intervalB[0], intervalB[1]);
-  }
-  return a.timeSlot.trim() === b.timeSlot.trim();
-}
-
 function computeConflicts(state: AppState): ScheduleConflict[] {
   const conflicts: ScheduleConflict[] = [];
   const targetDate = state.selectedDate;
@@ -190,15 +275,16 @@ function computeConflicts(state: AppState): ScheduleConflict[] {
   const coaches = state.coaches;
   const fixtures = state.fixtures || [];
 
-  // 1. Check for unassigned slots on the active date
+  // 1. Check for unassigned slots on the active date (soft warning / attention item)
   for (const slot of dateSlots) {
     if (slot.assignedCoachIds.length === 0) {
+      const location = formatSlotLocationLabel(slot);
       conflicts.push({
         id: `conflict-unassigned-${slot.id}`,
         type: 'NO_COACH_ASSIGNED',
-        severity: 'high',
+        severity: 'medium',
         title: `Uncovered Slot: ${slot.ageGroupId}`,
-        description: `No coach assigned for ${slot.ageGroupId} at ${slot.timeSlot} on ${slot.pitchSectorId.toUpperCase()}.`,
+        description: `No coach assigned for ${slot.ageGroupId} (${slot.sessionTitle}) at ${slot.timeSlot} on ${location}.`,
         slotIds: [slot.id],
         timeSlot: slot.timeSlot,
         affectedPitchSectorId: slot.pitchSectorId,
@@ -206,68 +292,125 @@ function computeConflicts(state: AppState): ScheduleConflict[] {
     }
   }
 
-  // 2. Check for overlapping coach double-bookings (true minute-level overlap)
+  // 2. Check for overlapping coach double-bookings, Milltown sector collisions, and same-group overlaps
   const seenCoachPairs = new Set<string>();
+  const seenSectorCollisions = new Set<string>();
+  const collidingSlotPairs = new Set<string>();
+
   for (let i = 0; i < dateSlots.length; i++) {
     const slotA = dateSlots[i];
     for (let j = i + 1; j < dateSlots.length; j++) {
       const slotB = dateSlots[j];
       if (slotA.date !== slotB.date) continue;
-      if (!slotsOverlapInTime(slotA, slotB)) continue;
 
+      const overlapMins = getOverlapMinutes(slotA, slotB);
+      if (overlapMins <= 0) continue;
+
+      const sortedSlotPair = [slotA.id, slotB.id].sort().join(':');
+      const label =
+        slotA.timeSlot === slotB.timeSlot
+          ? slotA.timeSlot
+          : `${slotA.timeSlot} / ${slotB.timeSlot}`;
+      const locA = formatSlotLocationLabel(slotA);
+      const locB = formatSlotLocationLabel(slotB);
+
+      // 2a. Coach double-booking (hard clash if > 15m overlap; soft changeover warning if <= 15m)
       for (const coachId of slotA.assignedCoachIds) {
         if (!slotB.assignedCoachIds.includes(coachId)) continue;
-        const pairKey = `${coachId}:${[slotA.id, slotB.id].sort().join(':')}`;
+        const pairKey = `${coachId}:${sortedSlotPair}`;
         if (seenCoachPairs.has(pairKey)) continue;
         seenCoachPairs.add(pairKey);
 
         const coach = coaches.find((c) => c.id === coachId);
-        const label =
-          slotA.timeSlot === slotB.timeSlot
-            ? slotA.timeSlot
-            : `${slotA.timeSlot} / ${slotB.timeSlot}`;
+        const coachName = coach?.name || 'Coach';
+        const isHard = overlapMins > 15;
         conflicts.push({
           id: `conflict-coach-${coachId}-${slotA.id}-${slotB.id}`,
           type: 'COACH_DOUBLE_BOOKED',
-          severity: 'high',
-          title: `Double-Booked Coach: ${coach?.name || 'Coach'}`,
-          description: `${coach?.name || 'Coach'} is scheduled across overlapping sessions (${slotA.ageGroupId} & ${slotB.ageGroupId}) during ${label}.`,
+          severity: isHard ? 'high' : 'medium',
+          title: isHard
+            ? `Double-Booked Coach: ${coachName}`
+            : `Coach Changeover Overlap: ${coachName}`,
+          description: isHard
+            ? `${coachName} is scheduled across overlapping sessions (${slotA.ageGroupId} on ${locA} & ${slotB.ageGroupId} on ${locB}) during ${label} (${overlapMins}m overlap).`
+            : `${coachName} has a ${overlapMins}m changeover overlap between ${slotA.ageGroupId} (${locA}, ${slotA.timeSlot}) and ${slotB.ageGroupId} (${locB}, ${slotB.timeSlot}).`,
           slotIds: [slotA.id, slotB.id],
           timeSlot: label,
           affectedCoachId: coachId,
         });
       }
 
-      // 3. Check for Milltown pitch sector collisions (strictly excluding Away sessions)
-      if (isAwaySession(slotA) || isAwaySession(slotB)) continue;
+      // 2b. Check for Milltown pitch sector collisions (strictly excluding Away sessions)
+      let sharesSector = false;
+      if (!isAwaySession(slotA) && !isAwaySession(slotB)) {
+        const sectorsA = getOccupiedMilltownSectors(slotA.pitchSectorId, slotA.venueName, false);
+        const sectorsB = getOccupiedMilltownSectors(slotB.pitchSectorId, slotB.venueName, false);
+        const collidingSectors = sectorsA.filter((sec) => sectorsB.includes(sec));
 
-      const sectorsA = getOccupiedMilltownSectors(slotA.pitchSectorId, slotA.venueName, false);
-      const sectorsB = getOccupiedMilltownSectors(slotB.pitchSectorId, slotB.venueName, false);
-      const collidingSectors = sectorsA.filter((sec) => sectorsB.includes(sec));
+        for (const sectorId of collidingSectors) {
+          sharesSector = true;
+          collidingSlotPairs.add(sortedSlotPair);
+          const collisionKey = `${sectorId}:${sortedSlotPair}`;
+          if (seenSectorCollisions.has(collisionKey)) continue;
+          seenSectorCollisions.add(collisionKey);
 
-      for (const sectorId of collidingSectors) {
-        const label =
-          slotA.timeSlot === slotB.timeSlot
-            ? slotA.timeSlot
-            : `${slotA.timeSlot} / ${slotB.timeSlot}`;
-        conflicts.push({
-          id: `conflict-sector-${sectorId}-${slotA.id}-${slotB.id}`,
-          type: 'PITCH_OVERBOOKED',
-          severity: 'high',
-          title: `Pitch Collision: Sector ${sectorId.toUpperCase()}`,
-          description: `Sector ${sectorId.toUpperCase()} has overlapping sessions (${slotA.ageGroupId} & ${slotB.ageGroupId}) during ${label}.`,
-          slotIds: [slotA.id, slotB.id],
-          timeSlot: label,
-          affectedPitchSectorId: sectorId,
-        });
+          conflicts.push({
+            id: `conflict-sector-${sectorId}-${slotA.id}-${slotB.id}`,
+            type: 'PITCH_OVERBOOKED',
+            severity: 'high',
+            title: `Pitch Collision: Sector ${sectorId.toUpperCase()}`,
+            description: `Sector ${sectorId.toUpperCase()} has overlapping sessions (${slotA.sessionTitle} & ${slotB.sessionTitle}) during ${label}.`,
+            slotIds: [slotA.id, slotB.id],
+            timeSlot: label,
+            affectedPitchSectorId: sectorId,
+          });
+        }
+      }
+
+      // 2c. Same non-split group scheduled in two places at overlapping times
+      if (slotA.ageGroupId === slotB.ageGroupId && !sharesSector && !collidingSlotPairs.has(sortedSlotPair)) {
+        const subA = extractSubSquadLabel(slotA);
+        const subB = extractSubSquadLabel(slotB);
+        const isLegitSplitSquad = Boolean(subA && subB && subA !== subB);
+        if (!isLegitSplitSquad) {
+          conflicts.push({
+            id: `conflict-group-${sortedSlotPair}`,
+            type: 'SAME_GROUP_OVERLAP',
+            severity: 'high',
+            title: `Same-Group Overlap: ${slotA.ageGroupId}`,
+            description: `${slotA.ageGroupId} is scheduled in two overlapping sessions (${slotA.sessionTitle} on ${locA}, ${slotA.timeSlot} & ${slotB.sessionTitle} on ${locB}, ${slotB.timeSlot}).`,
+            slotIds: [slotA.id, slotB.id],
+            timeSlot: label,
+            affectedPitchSectorId: slotA.pitchSectorId,
+          });
+        }
       }
     }
   }
 
-  // 4. Check for Home Match Fixture vs Milltown training slot clashes (including Full-Pitch expansion)
+  // 3. Check for Home Match Fixture vs Milltown training slot clashes (including Full-Pitch expansion)
   if (targetDate && fixtures.length > 0) {
     const fixtureClashes = computeFixturePitchClashes(fixtures, dateSlots, targetDate);
-    for (const { fixture, conflictingSlot } of fixtureClashes) {
+    for (const { fixture, conflictingSlot, matchedSlotId } of fixtureClashes) {
+      if (matchedSlotId) {
+        const fixtureSectors = getOccupiedMilltownSectors(
+          fixture.pitchSectorId,
+          fixture.venue,
+          false
+        );
+        const slotSectors = getOccupiedMilltownSectors(
+          conflictingSlot.pitchSectorId,
+          conflictingSlot.venueName,
+          false
+        );
+        const overlappingSectors = fixtureSectors.filter((sec) => slotSectors.includes(sec));
+        const pairKey = [matchedSlotId, conflictingSlot.id].sort().join(':');
+        const alreadyReported =
+          overlappingSectors.length > 0 &&
+          overlappingSectors.every((sec) => seenSectorCollisions.has(`${sec}:${pairKey}`));
+        if (alreadyReported) continue;
+      }
+
       conflicts.push({
         id: `conflict-fixture-${fixture.id}-${conflictingSlot.id}`,
         type: 'PITCH_OVERBOOKED',

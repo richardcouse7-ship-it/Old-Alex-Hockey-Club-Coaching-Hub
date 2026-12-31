@@ -2,6 +2,7 @@ import React from 'react';
 import { Phone, Mail, Edit2, Trash2 } from 'lucide-react';
 import { Coach } from '../../../types';
 import { CoachAvailabilityItem } from './CoachAvailabilityTable';
+import { isCoachNameIncomplete } from '../../../utils/scheduleImportParser';
 
 export interface CoachDirectoryGridProps {
   coachesWithStatus: CoachAvailabilityItem[];
@@ -56,9 +57,19 @@ export const CoachDirectoryGrid: React.FC<CoachDirectoryGridProps> = ({
                     {coach.initials || coach.name.slice(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <h4 className="font-bold text-white text-sm leading-tight truncate">
-                      {coach.name}
-                    </h4>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h4 className="font-bold text-white text-sm leading-tight truncate">
+                        {coach.name}
+                      </h4>
+                      {isCoachNameIncomplete(coach.name) && (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/70 font-semibold shrink-0"
+                          title="Single-word or unusual name — click Edit Profile to confirm with Director"
+                        >
+                          Confirm name
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[11px] text-neutral-300 mt-0.5 truncate font-medium">
                       {coach.role}
                     </p>

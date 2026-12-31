@@ -235,19 +235,59 @@ export const SundayTimetable: React.FC<SundayTimetableProps> = ({
       )}
 
       {/* CONFLICTS ALERT BANNER */}
-      {conflicts.length > 0 && (
-        <div className="bg-amber-950/40 border border-amber-800/80 rounded-2xl p-3 sm:p-4 flex items-start gap-3 shadow-md">
-          <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-xs">
-            <h4 className="font-bold text-amber-200">
-              {conflicts.length} Sunday Pitch Collision / Alert{conflicts.length > 1 ? 's' : ''} Detected
-            </h4>
-            <p className="text-amber-300/80 mt-0.5">
-              {conflicts.map((c) => c.description).join(' ')}
-            </p>
+      {conflicts.length > 0 && (() => {
+        const hardClashes = conflicts.filter((c) => c.severity === 'high');
+        const softWarnings = conflicts.filter((c) => c.severity !== 'high');
+        const hasHard = hardClashes.length > 0;
+        const summaryLabel =
+          hardClashes.length > 0 && softWarnings.length > 0
+            ? `${hardClashes.length} Hard Clash${hardClashes.length === 1 ? '' : 'es'} · ${softWarnings.length} Soft Warning${softWarnings.length === 1 ? '' : 's'}`
+            : hardClashes.length > 0
+            ? `${hardClashes.length} Hard Clash${hardClashes.length === 1 ? '' : 'es'}`
+            : `${softWarnings.length} Soft Warning${softWarnings.length === 1 ? '' : 's'}`;
+
+        return (
+          <div
+            className={`rounded-2xl p-3 sm:p-4 flex items-start gap-3 shadow-md border ${
+              hasHard
+                ? 'bg-red-950/35 border-red-800/80'
+                : 'bg-amber-950/40 border-amber-800/80'
+            }`}
+          >
+            <ShieldAlert
+              className={`w-5 h-5 shrink-0 mt-0.5 ${
+                hasHard ? 'text-red-400' : 'text-amber-400'
+              }`}
+            />
+            <div className="text-xs space-y-1.5 min-w-0 flex-1">
+              <h4 className={`font-bold ${hasHard ? 'text-red-200' : 'text-amber-200'}`}>
+                {summaryLabel} Detected
+              </h4>
+              <ul className="space-y-1">
+                {conflicts.map((c) => {
+                  const isHard = c.severity === 'high';
+                  return (
+                    <li key={c.id} className="flex items-start gap-2 leading-relaxed">
+                      <span
+                        className={`text-[9px] font-mono-data font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 mt-0.5 ${
+                          isHard
+                            ? 'bg-red-950 text-red-300 border-red-700'
+                            : 'bg-amber-950 text-amber-300 border-amber-700'
+                        }`}
+                      >
+                        {isHard ? 'HARD CLASH' : 'WARNING'}
+                      </span>
+                      <span className={isHard ? 'text-red-100/90' : 'text-amber-200/90'}>
+                        {c.description}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* UNPROJECTED AWAY FIXTURES ALERT BANNER */}
       {unprojectedAwayFixtures.length > 0 && (

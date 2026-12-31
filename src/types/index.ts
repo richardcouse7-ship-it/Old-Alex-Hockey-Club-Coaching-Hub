@@ -139,7 +139,11 @@ export interface SessionSlot {
 
 export interface ScheduleConflict {
   id: string;
-  type: 'COACH_DOUBLE_BOOKED' | 'PITCH_OVERBOOKED' | 'NO_COACH_ASSIGNED';
+  type:
+    | 'COACH_DOUBLE_BOOKED'
+    | 'PITCH_OVERBOOKED'
+    | 'NO_COACH_ASSIGNED'
+    | 'SAME_GROUP_OVERLAP';
   severity: 'high' | 'medium';
   title: string;
   description: string;

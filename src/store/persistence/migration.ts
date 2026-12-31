@@ -32,6 +32,7 @@ import { inferDrillTaxonomy } from '../../data/drillTaxonomy';
 import { dedupeSlots, dedupeFixtures } from '../../utils/dedupeUtils';
 import { isValidCoachPersonName } from '../../utils/scheduleImportParser';
 import { NotificationService } from '../../services/notificationService';
+import { isValidPrivatePin } from '../slices/preferencesSlice';
 
 export const STORAGE_KEYS = {
   SLOTS: 'oldalex_session_slots_v2',
@@ -352,13 +353,21 @@ export function loadValidatedDomainData() {
       ? rawCurriculum
       : {};
 
-  // Preferences (never default to compromised '1893' PIN)
+  // Preferences (never default to or retain a retired default PIN)
   const isSunMode = safeGetStorage<boolean>(STORAGE_KEYS.SUN_MODE, false);
   const isSidebarCollapsed = safeGetStorage<boolean>(STORAGE_KEYS.SIDEBAR_COLLAPSED, false);
   const isSimulatingOffline = safeGetStorage<boolean>(STORAGE_KEYS.OFFLINE_SIM, false);
-  const isDirectorUnlocked = safeGetStorage<boolean>(STORAGE_KEYS.DIRECTOR_UNLOCKED, false);
   const rawDirectorPin = safeGetStorage<string>(STORAGE_KEYS.DIRECTOR_PIN, '');
-  const directorPin = typeof rawDirectorPin === 'string' ? rawDirectorPin.trim() : '';
+  const candidatePin = typeof rawDirectorPin === 'string' ? rawDirectorPin.trim() : '';
+  const directorPin = isValidPrivatePin(candidatePin) ? candidatePin : '';
+  const rawDirectorUnlocked = safeGetStorage<boolean>(STORAGE_KEYS.DIRECTOR_UNLOCKED, false);
+  const isDirectorUnlocked = Boolean(rawDirectorUnlocked) && Boolean(directorPin);
+
+  // Scrub retired/invalid PIN from localStorage so existing browsers must rotate
+  if (candidatePin && !directorPin) {
+    safeSetStorage(STORAGE_KEYS.DIRECTOR_PIN, '');
+    safeSetStorage(STORAGE_KEYS.DIRECTOR_UNLOCKED, false);
+  }
 
   return {
     slots,

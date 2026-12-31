@@ -25,7 +25,7 @@ import {
 import { AgeGroup, AttendanceRecord, Player, SessionSlot } from '../../types';
 import { useAppStore } from '../../store';
 import { parsePlayerRosterCSV } from '../../utils/playerRosterParser';
-import { RETIRED_DEFAULT_PIN, isValidPrivatePin } from '../../store/slices/preferencesSlice';
+import { isValidPrivatePin } from '../../store/slices/preferencesSlice';
 
 interface PlayerAttendanceViewProps {
   selectedDate: string;
@@ -80,7 +80,7 @@ export const PlayerAttendanceView: React.FC<PlayerAttendanceViewProps> = ({
   const [rosterCsvText, setRosterCsvText] = useState('');
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
 
-  const hasValidPrivatePin = Boolean(directorPin && directorPin !== RETIRED_DEFAULT_PIN);
+  const hasValidPrivatePin = isValidPrivatePin(directorPin);
 
   const maskPhone = (phone: string): string => {
     const digits = (phone || '').replace(/\D/g, '');

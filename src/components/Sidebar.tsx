@@ -459,7 +459,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`w-full flex items-center rounded-xl text-xs text-neutral-300 hover:text-white hover:bg-neutral-900 border border-neutral-800/60 transition-all active:scale-95 cursor-pointer min-h-[44px] ${
                     isCollapsed ? 'justify-center p-2' : 'gap-3 px-3.5 py-2'
                   }`}
-                  title="Director Master Pack (PIN 1893)"
+                  title="Director Master Pack"
                   aria-label="Director Master Pack"
                 >
                   <Lock className="w-4 h-4 text-amber-400 shrink-0" />

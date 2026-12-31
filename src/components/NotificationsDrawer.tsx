@@ -26,6 +26,17 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   if (!isOpen) return null;
 
   const liveAlerts = unifiedAlerts.filter((a) => a.source !== 'notification');
+  const conflictAlerts = liveAlerts.filter((a) => a.source === 'conflict');
+  const hardConflictCount = conflictAlerts.filter((a) => a.severity === 'critical').length;
+  const softConflictCount = conflictAlerts.filter((a) => a.severity !== 'critical').length;
+  const conflictSummaryText =
+    conflictAlerts.length === 0
+      ? null
+      : hardConflictCount > 0 && softConflictCount > 0
+      ? `${hardConflictCount} Hard Clash${hardConflictCount === 1 ? '' : 'es'} · ${softConflictCount} Warning${softConflictCount === 1 ? '' : 's'}`
+      : hardConflictCount > 0
+      ? `${hardConflictCount} Hard Clash${hardConflictCount === 1 ? '' : 'es'}`
+      : `${softConflictCount} Warning${softConflictCount === 1 ? '' : 's'}`;
 
   return (
     <div
@@ -95,10 +106,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
           <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-black">
             {/* Section 1: Live Pitchside Alerts (EAP, Conflicts, Kit) */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h4 className="text-[11px] font-mono-data font-bold uppercase tracking-wider text-amber-400">
                   Live Pitchside Alerts ({liveAlerts.length})
                 </h4>
+                {conflictSummaryText && (
+                  <span className="text-[10px] font-mono-data font-bold text-neutral-300 bg-neutral-900 border border-neutral-800 px-2 py-0.5 rounded-full">
+                    {conflictSummaryText}
+                  </span>
+                )}
               </div>
               {liveAlerts.length === 0 ? (
                 <div className="p-3.5 rounded-2xl bg-neutral-950 border border-neutral-800 text-neutral-400 text-xs">

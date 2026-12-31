@@ -20,7 +20,7 @@ import {
 import { Coach, Drill, PitchSector, SessionSlot } from '../../types';
 import { TacticalDiagram } from '../TacticalBoard/TacticalDiagram';
 import { useAppStore } from '../../store';
-import { isValidPrivatePin, RETIRED_DEFAULT_PIN } from '../../store/slices/preferencesSlice';
+import { isRetiredDefaultPin, isValidPrivatePin } from '../../store/slices/preferencesSlice';
 import { ExportService } from '../../services/exportService';
 import {
   GoogleIntegrationService,
@@ -66,14 +66,14 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
 
   if (!isOpen) return null;
 
-  const needsPinSetup = !currentPin || currentPin === RETIRED_DEFAULT_PIN || !isValidPrivatePin(currentPin);
+  const needsPinSetup = !isValidPrivatePin(currentPin);
 
   const handleSetupPin = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newPin.trim();
     if (!isValidPrivatePin(trimmed)) {
       setPinError(
-        trimmed === RETIRED_DEFAULT_PIN
+        isRetiredDefaultPin(trimmed)
           ? 'The old default PIN has been retired. Please choose a different private PIN.'
           : 'Please enter a private PIN with at least 4 characters.'
       );
@@ -101,7 +101,7 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
     const trimmed = newPin.trim();
     if (!isValidPrivatePin(trimmed)) {
       setPinChangeError(
-        trimmed === RETIRED_DEFAULT_PIN
+        isRetiredDefaultPin(trimmed)
           ? 'Choose a private PIN different from the retired default.'
           : 'PIN must be at least 4 characters.'
       );
@@ -248,7 +248,7 @@ export const DirectorPackGeneratorModal: React.FC<DirectorPackGeneratorModalProp
             {needsPinSetup ? (
               <form onSubmit={handleSetupPin} className="space-y-3 pt-2">
                 <p className="text-xs text-amber-300 bg-amber-950/50 border border-amber-800/70 rounded-xl p-3 text-left leading-relaxed">
-                  <strong>Security Update:</strong> No private Director PIN is configured yet (the old default PIN has been retired). Set a private 4–8 character PIN stored locally on this device.
+                  <strong>Security Update:</strong> No private Director PIN is configured yet (the old default PIN has been retired). Set a private 4–8 character PIN stored locally on this device. This browser-local PIN is a pitchside convenience lock only — not server-side access control — so genuinely sensitive records require real access control and must never be committed to the public repo.
                 </p>
                 <div>
                   <input

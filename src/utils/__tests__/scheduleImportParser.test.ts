@@ -6,6 +6,7 @@ import {
   isIgnoredCoachName,
   cleanCoachName,
   isValidCoachPersonName,
+  isCoachNameIncomplete,
   SAMPLE_WEEKLY_SPREADSHEET_TEXT,
 } from '../scheduleImportParser';
 import { COACHES } from '../../data/initialData';
@@ -86,6 +87,17 @@ describe('scheduleImportParser', () => {
       // Single-word non-whitelisted strings
       expect(isValidCoachPersonName('Inter')).toBe(false);
       expect(isValidCoachPersonName('Training')).toBe(false);
+    });
+
+    it('isCoachNameIncomplete flags single-word and import-artifact names without affecting normal names', () => {
+      expect(isCoachNameIncomplete('Avril')).toBe(true);
+      expect(isCoachNameIncomplete('Ronan')).toBe(true);
+      expect(isCoachNameIncomplete('Carmen-meta Hayes')).toBe(true);
+      expect(isCoachNameIncomplete('')).toBe(true);
+
+      expect(isCoachNameIncomplete('Richard Couse')).toBe(false);
+      expect(isCoachNameIncomplete("Niamh O'Neill")).toBe(false);
+      expect(isCoachNameIncomplete('Anne-Marie Kelly')).toBe(false);
     });
   });
 

@@ -266,6 +266,19 @@ export function cleanCoachName(name: string): string {
   return cleaned;
 }
 
+/**
+ * Flags single-word coach names (e.g. "Avril", "Ronan") or import-artifact fragments
+ * (e.g. "Carmen-meta Hayes") for Director confirmation without modifying roster data.
+ */
+export function isCoachNameIncomplete(name: string): boolean {
+  const trimmed = name.trim();
+  if (!trimmed) return true;
+  const parts = trimmed.split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return true;
+  if (/-[a-z]{2,}/.test(trimmed)) return true;
+  return false;
+}
+
 // Palette of colors for new auto-created coaches
 const COACH_ACCENT_COLORS = [
   '#dc2626', // red

@@ -85,6 +85,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const readySlotsCount = slotsForSelectedDate.filter((s) => s.status === 'Ready').length;
   const totalSlotsCount = slotsForSelectedDate.length;
   const checklistCompleted = checklist.filter((c) => c.checked).length;
+  const hardClashes = conflicts.filter((c) => c.severity === 'high');
+  const softWarnings = conflicts.filter((c) => c.severity !== 'high');
+  const conflictBadgeText =
+    conflicts.length === 0
+      ? '0 Issues'
+      : hardClashes.length > 0 && softWarnings.length > 0
+      ? `${hardClashes.length} Hard · ${softWarnings.length} Soft`
+      : hardClashes.length > 0
+      ? `${hardClashes.length} Hard Clash${hardClashes.length === 1 ? '' : 'es'}`
+      : `${softWarnings.length} Warning${softWarnings.length === 1 ? '' : 's'}`;
 
   return (
     <div className="space-y-6">
@@ -374,23 +384,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="lg:col-span-5 space-y-6">
           {/* Conflicts Alert Box */}
           <div className="bg-black border border-neutral-800 rounded-2xl p-5 space-y-3.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
                 <AlertTriangle
-                  className={`w-4 h-4 ${
-                    conflicts.length > 0 ? 'text-amber-400' : 'text-neutral-400'
+                  className={`w-4 h-4 shrink-0 ${
+                    hardClashes.length > 0
+                      ? 'text-red-400'
+                      : softWarnings.length > 0
+                      ? 'text-amber-400'
+                      : 'text-neutral-400'
                   }`}
                 />
                 Upcoming Conflicts & Attention Items
               </h2>
               <span
-                className={`text-xs px-2 py-0.5 rounded-full font-mono-data font-bold ${
-                  conflicts.length > 0
+                className={`text-xs px-2 py-0.5 rounded-full font-mono-data font-bold whitespace-nowrap ${
+                  hardClashes.length > 0
+                    ? 'bg-red-950 text-red-300 border border-red-800'
+                    : softWarnings.length > 0
                     ? 'bg-amber-950 text-amber-300 border border-amber-800'
                     : 'bg-neutral-900 text-emerald-300 border border-neutral-800'
                 }`}
               >
-                {conflicts.length} {conflicts.length === 1 ? 'Issue' : 'Issues'}
+                {conflictBadgeText}
               </span>
             </div>
 
@@ -406,32 +422,58 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {conflicts.map((conf) => (
-                  <div
-                    key={conf.id}
-                    className="p-3 rounded-xl bg-neutral-900 border border-neutral-800 flex flex-col justify-between gap-2"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-amber-300">{conf.title}</span>
-                        <span className="text-[10px] font-mono-data text-amber-400">
-                          {conf.timeSlot}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-neutral-200 mt-1 leading-relaxed">
-                        {conf.description}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('timetable')}
-                      className="self-end text-[11px] font-bold text-red-400 hover:text-white underline transition-transform active:scale-95"
+                {conflicts.map((conf) => {
+                  const isHard = conf.severity === 'high';
+                  return (
+                    <div
+                      key={conf.id}
+                      className={`p-3 rounded-xl bg-neutral-900 border flex flex-col justify-between gap-2 ${
+                        isHard ? 'border-red-800/70' : 'border-amber-800/60'
+                      }`}
                     >
-                      Resolve in Timetable →
-                    </button>
-                  </div>
-                ))}
+                      <div>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`text-[9px] font-mono-data font-bold uppercase px-1.5 py-0.5 rounded border shrink-0 ${
+                                isHard
+                                  ? 'bg-red-950 text-red-300 border-red-700'
+                                  : 'bg-amber-950 text-amber-300 border-amber-700'
+                              }`}
+                            >
+                              {isHard ? 'HARD CLASH' : 'WARNING'}
+                            </span>
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                isHard ? 'text-red-200' : 'text-amber-300'
+                              }`}
+                            >
+                              {conf.title}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-mono-data shrink-0 ${
+                              isHard ? 'text-red-400' : 'text-amber-400'
+                            }`}
+                          >
+                            {conf.timeSlot}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-neutral-200 mt-1 leading-relaxed">
+                          {conf.description}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateTab('timetable')}
+                        className="self-end text-[11px] font-bold text-red-400 hover:text-white underline transition-transform active:scale-95"
+                      >
+                        Resolve in Timetable →
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

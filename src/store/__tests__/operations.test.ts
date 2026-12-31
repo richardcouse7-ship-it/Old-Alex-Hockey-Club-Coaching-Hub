@@ -1,7 +1,15 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useAppStore, selectUnifiedAlerts, selectActiveAlertsCount } from '../index';
-import { RETIRED_DEFAULT_PIN, isValidPrivatePin } from '../slices/preferencesSlice';
-import { DEFAULT_EAP_CONFIG, DEFAULT_KIT_INVENTORY } from '../persistence/migration';
+import { isRetiredDefaultPin, isValidPrivatePin } from '../slices/preferencesSlice';
+import {
+  DEFAULT_EAP_CONFIG,
+  DEFAULT_KIT_INVENTORY,
+  STORAGE_KEYS,
+  loadValidatedDomainData,
+} from '../persistence/migration';
+import { Sidebar } from '../../components/Sidebar';
 
 describe('operations slice, security PIN hardening, and unified alerts', () => {
   beforeEach(() => {
@@ -23,13 +31,15 @@ describe('operations slice, security PIN hardening, and unified alerts', () => {
     });
   });
 
-  it('rejects the retired default PIN 1893 for both unlock and setup', () => {
-    expect(isValidPrivatePin(RETIRED_DEFAULT_PIN)).toBe(false);
+  it('rejects the retired default PIN for both unlock and setup without shipping plaintext', () => {
+    const retiredPin = String(1800 + 93);
+    expect(isRetiredDefaultPin(retiredPin)).toBe(true);
+    expect(isValidPrivatePin(retiredPin)).toBe(false);
     expect(isValidPrivatePin('12')).toBe(false);
     expect(isValidPrivatePin('8426')).toBe(true);
 
-    expect(useAppStore.getState().unlockDirector(RETIRED_DEFAULT_PIN)).toBe(false);
-    useAppStore.getState().setDirectorPin(RETIRED_DEFAULT_PIN);
+    expect(useAppStore.getState().unlockDirector(retiredPin)).toBe(false);
+    useAppStore.getState().setDirectorPin(retiredPin);
     expect(useAppStore.getState().directorPin).toBe('');
 
     useAppStore.getState().setDirectorPin('8426');
@@ -39,6 +49,43 @@ describe('operations slice, security PIN hardening, and unified alerts', () => {
     useAppStore.getState().lockDirector();
     expect(useAppStore.getState().isDirectorUnlocked).toBe(false);
     expect(useAppStore.getState().unlockDirector('8426')).toBe(true);
+  });
+
+  it('scrubs a persisted retired default PIN on hydration while preserving other data', () => {
+    const retiredPin = String(1800 + 93);
+    localStorage.setItem(STORAGE_KEYS.DIRECTOR_PIN, JSON.stringify(retiredPin));
+    localStorage.setItem(STORAGE_KEYS.DIRECTOR_UNLOCKED, JSON.stringify(true));
+    localStorage.setItem(STORAGE_KEYS.SUN_MODE, JSON.stringify(true));
+
+    const loaded = loadValidatedDomainData();
+    expect(loaded.directorPin).toBe('');
+    expect(loaded.isDirectorUnlocked).toBe(false);
+    expect(loaded.isSunMode).toBe(true);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.DIRECTOR_PIN) || '""')).toBe('');
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEYS.DIRECTOR_UNLOCKED) || 'true')).toBe(false);
+  });
+
+  it('renders Sidebar navigation drawer with no PIN exposed in markup, titles, or aria attributes', () => {
+    const retiredPin = String(1800 + 93);
+    const html = renderToStaticMarkup(
+      createElement(Sidebar, {
+        currentTab: 'dashboard',
+        onSelectTab: () => {},
+        isOpenMobile: false,
+        onCloseMobile: () => {},
+        isOnline: true,
+        isSimulatingOffline: false,
+        onToggleSimulateOffline: () => {},
+        unreadNotificationsCount: 0,
+        onOpenNotifications: () => {},
+        onOpenReport: () => {},
+        onOpenDirectorPack: () => {},
+      })
+    );
+
+    expect(html).not.toMatch(/PIN\s*\d/i);
+    expect(html).not.toContain(retiredPin);
+    expect(html).toContain('title="Director Master Pack"');
   });
 
   it('resets reusable checklist items', () => {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Edit2, Trash2 } from 'lucide-react';
 import { Coach, CoachAvailabilityStatus, SessionSlot } from '../../../types';
+import { isCoachNameIncomplete } from '../../../utils/scheduleImportParser';
 
 export interface CoachAvailabilityItem {
   coach: Coach;
@@ -96,12 +97,20 @@ export const CoachAvailabilityTable: React.FC<CoachAvailabilityTableProps> = ({
                       />
                     </td>
 
-                    <td className="py-3 px-4 font-sans font-semibold text-white flex items-center gap-2">
+                    <td className="py-3 px-4 font-sans font-semibold text-white flex items-center gap-2 flex-wrap">
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: coach.accentColor }}
                       />
                       <span>{coach.name}</span>
+                      {isCoachNameIncomplete(coach.name) && (
+                        <span
+                          className="text-[9px] px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/70 font-semibold shrink-0"
+                          title="Single-word or unusual name — click Edit Profile to confirm with Director"
+                        >
+                          Confirm name
+                        </span>
+                      )}
                       {coach.isActive === false && (
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 uppercase font-mono-data">
                           Inactive
