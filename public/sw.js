@@ -1,5 +1,5 @@
 // Old Alexandra Hockey Club Coaching Hub Service Worker
-const CACHE_NAME = 'old-alex-hub-v7';
+const CACHE_NAME = 'old-alex-hub-v8';
 const RELATIVE_STATIC_ASSETS = [
   './',
   './index.html',

@@ -62,8 +62,8 @@ export const AddEditCoachModal: React.FC<AddEditCoachModalProps> = ({
       setShowConfirmDelete(false);
     } else {
       setName('');
-      setRole(STANDARD_ROLES[0]);
-      setPhone('+353 8');
+      setRole('Youth Coach');
+      setPhone('');
       setEmail('');
       setAccentColor(COLOR_PRESETS[Math.floor(Math.random() * COLOR_PRESETS.length)].hex);
       setInitials('');
@@ -96,9 +96,9 @@ export const AddEditCoachModal: React.FC<AddEditCoachModalProps> = ({
     const savedCoach: Coach = {
       id: coachToEdit ? coachToEdit.id : `coach-${Date.now()}`,
       name: name.trim(),
-      role: role.trim(),
-      phone: phone.trim() || '+353 87 000 0000',
-      email: email.trim() || `${name.toLowerCase().replace(/\s+/g, '.')}@oldalex.ie`,
+      role: role.trim() || 'Youth Coach',
+      phone: phone.trim(),
+      email: email.trim(),
       accentColor,
       initials: initials.trim() || computeInitials(name),
       isActive,

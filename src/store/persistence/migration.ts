@@ -67,6 +67,7 @@ export const STORAGE_KEYS = {
   LAST_LOCAL_MUTATION: 'oldalex_last_local_mutation_v1',
   LAST_DRIVE_BACKUP: 'oldalex_last_drive_backup_v1',
   DRIVE_AUTO_BACKUP: 'oldalex_drive_auto_backup_v1',
+  COACH_ROLES_SCRUBBED_V1: 'oldalex_coach_roles_contacts_scrub_v1',
 } as const;
 
 export const DEFAULT_EAP_CONFIG: EapConfig = {
@@ -198,10 +199,8 @@ export function sanitizeCoachesRoster(coaches: Coach[]): Coach[] {
     // Clean legacy parent-prefix placeholders cleanly while preserving IDs
     if (/^parent\s+avril$/i.test(displayName)) {
       displayName = 'Avril';
-      role = role.toLowerCase().includes('parent') ? 'Parent Helper' : role;
     } else if (/^parent\s+ronan$/i.test(displayName)) {
       displayName = 'Ronan';
-      role = role.toLowerCase().includes('parent') ? 'Parent Helper' : role;
     }
 
     if (!isValidCoachPersonName(displayName)) {
@@ -256,9 +255,32 @@ export function loadValidatedDomainData() {
     : dedupeSlots(INITIAL_SESSION_SLOTS.map(normalizeAwaySlot));
 
   const storedCoaches = safeGetStorage<Coach[]>(STORAGE_KEYS.COACHES, COACHES);
-  const coaches = Array.isArray(storedCoaches)
+  let coaches = Array.isArray(storedCoaches)
     ? syncWithMasterRoster(storedCoaches, COACHES)
     : COACHES;
+
+  // One-time non-destructive migration: label all coaches apart from Richard Couse as
+  // "Youth Coach" and clear stored contact details, while preserving subsequent manual edits.
+  try {
+    const hasPersistedCoaches = localStorage.getItem(STORAGE_KEYS.COACHES) !== null;
+    const alreadyScrubbed = localStorage.getItem(STORAGE_KEYS.COACH_ROLES_SCRUBBED_V1) === 'true';
+    if (hasPersistedCoaches && !alreadyScrubbed && Array.isArray(coaches)) {
+      const directorKey = normalizeCoachKey('Richard Couse');
+      coaches = coaches.map((coach) => {
+        const isDirector = normalizeCoachKey(coach.name) === directorKey;
+        return {
+          ...coach,
+          role: isDirector ? coach.role || 'Director of Coaching / Head of Youth' : 'Youth Coach',
+          phone: '',
+          email: '',
+        };
+      });
+      safeSetStorage(STORAGE_KEYS.COACHES, coaches);
+      localStorage.setItem(STORAGE_KEYS.COACH_ROLES_SCRUBBED_V1, 'true');
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
 
   // Drills: Non-destructively backfill taxonomy & verified sources onto legacy persisted drills
   // while preserving user edits and custom drills, then append newly shipped curriculum drills.

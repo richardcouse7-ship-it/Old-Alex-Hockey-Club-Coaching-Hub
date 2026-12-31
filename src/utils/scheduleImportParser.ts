@@ -550,11 +550,9 @@ export function parseSpreadsheetSchedule(
     const newCoach: Coach = {
       id: `coach-${slug}-${Date.now().toString(36)}`,
       name: resolvedName,
-      role: resolvedName.toLowerCase().startsWith('parent')
-        ? 'Parent Volunteer / Coach'
-        : 'Youth Coach / Umpire',
-      phone: '+353 87 000 0000',
-      email: `${slug.replace(/-/g, '.')}@oldalex.ie`,
+      role: 'Youth Coach',
+      phone: '',
+      email: '',
       accentColor: COACH_ACCENT_COLORS[colorIdx % COACH_ACCENT_COLORS.length],
       initials,
       isActive: true,

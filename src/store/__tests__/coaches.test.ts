@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useAppStore } from '../index';
 import { Coach, CoachAvailability } from '../../types';
 import { COACHES } from '../../data/initialData';
-import { normalizeCoachKey, syncWithMasterRoster } from '../persistence/migration';
+import {
+  STORAGE_KEYS,
+  loadValidatedDomainData,
+  normalizeCoachKey,
+  syncWithMasterRoster,
+} from '../persistence/migration';
 
 describe('Coach Roster and Availability Domain Actions', () => {
   const coach1: Coach = {
@@ -319,6 +324,70 @@ describe('Coach Roster and Availability Domain Actions', () => {
     expect(synced.filter((c) => normalizeCoachKey(c.name) === 'viviankelly')).toHaveLength(1);
     expect(synced.filter((c) => normalizeCoachKey(c.name) === 'sarahokelly')).toHaveLength(1);
     expect(synced.filter((c) => normalizeCoachKey(c.name) === 'sarahoconnor')).toHaveLength(1);
+  });
+
+  it('labels all seed coaches except Richard Couse as Youth Coach with no contact details', () => {
+    const directorKey = normalizeCoachKey('Richard Couse');
+    const director = COACHES.find((c) => normalizeCoachKey(c.name) === directorKey);
+    expect(director).toBeDefined();
+    expect(director?.role).toBe('Director of Coaching / Head of Youth');
+    expect(director?.phone).toBe('');
+    expect(director?.email).toBe('');
+
+    const others = COACHES.filter((c) => normalizeCoachKey(c.name) !== directorKey);
+    expect(others.length).toBeGreaterThan(0);
+    for (const coach of others) {
+      expect(coach.role, `Expected ${coach.name} role to be Youth Coach`).toBe('Youth Coach');
+      expect(coach.phone, `Expected ${coach.name} phone to be cleared`).toBe('');
+      expect(coach.email, `Expected ${coach.name} email to be cleared`).toBe('');
+    }
+  });
+
+  it('runs a one-time migration to normalize persisted coach roles and clear contacts without overwriting later edits', () => {
+    const legacyPersisted: Coach[] = [
+      {
+        id: 'coach-1',
+        name: 'Richard Couse',
+        role: 'Director of Coaching / Head of Youth',
+        phone: '+353 87 000 1111',
+        email: 'rc@example.com',
+        accentColor: '#9333ea',
+        initials: 'RC',
+        isActive: true,
+      },
+      {
+        id: 'coach-2',
+        name: 'Jessica Walsh',
+        role: 'Foundation Phase Lead',
+        phone: '+353 86 000 2222',
+        email: 'jess@example.com',
+        accentColor: '#10b981',
+        initials: 'JW',
+        isActive: true,
+      },
+    ];
+    localStorage.setItem(STORAGE_KEYS.COACHES, JSON.stringify(legacyPersisted));
+
+    const firstLoad = loadValidatedDomainData();
+    const migratedDirector = firstLoad.coaches.find((c) => c.id === 'coach-1');
+    const migratedJess = firstLoad.coaches.find((c) => c.id === 'coach-2');
+    expect(migratedDirector?.role).toBe('Director of Coaching / Head of Youth');
+    expect(migratedDirector?.phone).toBe('');
+    expect(migratedDirector?.email).toBe('');
+    expect(migratedJess?.role).toBe('Youth Coach');
+    expect(migratedJess?.phone).toBe('');
+    expect(migratedJess?.email).toBe('');
+    expect(localStorage.getItem(STORAGE_KEYS.COACH_ROLES_SCRUBBED_V1)).toBe('true');
+
+    // Subsequent manual edit by the user must persist untouched
+    const edited = firstLoad.coaches.map((c) =>
+      c.id === 'coach-2' ? { ...c, role: 'Lead Coach', phone: '+353 87 999 0000' } : c
+    );
+    localStorage.setItem(STORAGE_KEYS.COACHES, JSON.stringify(edited));
+    const secondLoad = loadValidatedDomainData();
+    const afterEdit = secondLoad.coaches.find((c) => c.id === 'coach-2');
+    expect(afterEdit?.role).toBe('Lead Coach');
+    expect(afterEdit?.phone).toBe('+353 87 999 0000');
   });
 });
 

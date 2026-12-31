@@ -76,28 +76,32 @@ export const CoachDirectoryGrid: React.FC<CoachDirectoryGridProps> = ({
                 </span>
               </div>
 
-              {/* Contact Information & WhatsApp link */}
-              <div className="space-y-1.5 text-xs text-neutral-200 bg-neutral-900 p-3 rounded-xl border border-neutral-800">
-                <div className="flex items-center gap-2">
-                  <Phone className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                  <a
-                    href={`https://wa.me/${coach.phone?.replace(/[^0-9]/g, '')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-emerald-400 truncate font-mono-data"
-                    title="Open WhatsApp chat"
-                  >
-                    {coach.phone || 'No phone recorded'}
-                  </a>
-                </div>
+              {/* Contact Information & WhatsApp link (only shown when recorded) */}
+              {(coach.phone || coach.email) && (
+                <div className="space-y-1.5 text-xs text-neutral-200 bg-neutral-900 p-3 rounded-xl border border-neutral-800">
+                  {coach.phone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                      <a
+                        href={`https://wa.me/${coach.phone.replace(/[^0-9]/g, '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-emerald-400 truncate font-mono-data"
+                        title="Open WhatsApp chat"
+                      >
+                        {coach.phone}
+                      </a>
+                    </div>
+                  )}
 
-                <div className="flex items-center gap-2">
-                  <Mail className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
-                  <span className="truncate text-neutral-400">
-                    {coach.email || 'No email recorded'}
-                  </span>
+                  {coach.email && (
+                    <div className="flex items-center gap-2">
+                      <Mail className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
+                      <span className="truncate text-neutral-400">{coach.email}</span>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
               {/* Notes */}
               {notes && (
